@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserPlus, Edit3, Trash2, FileCheck2, Users, Eye, Download, UserCheck, UserX } from 'lucide-react';
+import { UserPlus, Edit3, Trash2, FileCheck2, Users, Eye, EyeOff, Download, UserCheck, UserX, KeyRound } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -35,6 +35,7 @@ export function StudentsPage({ onNavigate }) {
     updateStudent,
     deleteStudent,
     toggleStudentStatus,
+    upsertParentAccountForStudent,
     setSelectedStudentId,
     addToast,
   } = useRapor();
@@ -47,6 +48,8 @@ export function StudentsPage({ onNavigate }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [statusModal, setStatusModal] = useState(null); // { student, status, reason, note }
+  const [parentAccModal, setParentAccModal] = useState(null); // { student, username, email, password }
+  const [showParentPw, setShowParentPw] = useState(false);
 
   const isSTS = activeSubPeriode === 'STS';
 
@@ -327,6 +330,26 @@ export function StudentsPage({ onNavigate }) {
                             )}
                             <Button
                               size="xs"
+                              variant="outline"
+                              icon={KeyRound}
+                              onClick={() => {
+                                const ex = data.users.find(
+                                  (u) => u.role === 'orang_tua' && u.studentId === student.id
+                                );
+                                setShowParentPw(false);
+                                setParentAccModal({
+                                  student,
+                                  username: ex?.username || (student.nis ? `ortu.${student.nis}` : ''),
+                                  email: ex?.email || '',
+                                  password: ex?.password || '',
+                                });
+                              }}
+                              title="Atur akun & reset password Orang Tua secara manual"
+                            >
+                              Akun
+                            </Button>
+                            <Button
+                              size="xs"
                               variant="soft"
                               icon={FileCheck2}
                               onClick={() => openRapor(student.id)}
@@ -599,6 +622,86 @@ export function StudentsPage({ onNavigate }) {
                 </div>
               </div>
             )}
+          </div>
+        )}
+      </Modal>
+
+      {/* Modal Akun & Reset Password Orang Tua (Akses Wali Kelas & Admin) */}
+      <Modal
+        open={Boolean(parentAccModal)}
+        onClose={() => setParentAccModal(null)}
+        title={`Akun Orang Tua — ${parentAccModal?.student?.nama || ''}`}
+        subtitle={`NIS ${parentAccModal?.student?.nis || '-'} • Atur username, email lupa password, & reset password manual`}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setParentAccModal(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (
+                  upsertParentAccountForStudent(parentAccModal.student, {
+                    username: parentAccModal.username,
+                    email: parentAccModal.email,
+                    password: parentAccModal.password,
+                  })
+                ) {
+                  setParentAccModal(null);
+                }
+              }}
+            >
+              Simpan Akun &amp; Password
+            </Button>
+          </>
+        }
+      >
+        {parentAccModal && (
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Username Login</label>
+              <input
+                type="text"
+                value={parentAccModal.username}
+                onChange={(e) => setParentAccModal((m) => ({ ...m, username: e.target.value }))}
+                placeholder="Contoh: ortu.72026327"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Email Orang Tua (Untuk Forgot Password)
+              </label>
+              <input
+                type="email"
+                value={parentAccModal.email}
+                onChange={(e) => setParentAccModal((m) => ({ ...m, email: e.target.value }))}
+                placeholder="email.ortu@gmail.com"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">
+                Password Baru (Reset Manual oleh Wali Kelas / Admin)
+              </label>
+              <div className="relative">
+                <input
+                  type={showParentPw ? 'text' : 'password'}
+                  value={parentAccModal.password}
+                  onChange={(e) => setParentAccModal((m) => ({ ...m, password: e.target.value }))}
+                  placeholder="Isi password baru..."
+                  className="w-full pl-3 pr-10 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowParentPw((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800"
+                >
+                  {showParentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </Modal>

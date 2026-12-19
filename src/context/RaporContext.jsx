@@ -18,6 +18,8 @@ import {
   pushDataToSheets,
   testGasConnection,
   archiveRaporPdfToDrive,
+  requestPasswordResetEmail,
+  verifyPasswordResetCode,
 } from '../services/gasApi';
 
 const STORAGE_KEY = 'sdit_mi_rapor_live_v1';
@@ -368,6 +370,113 @@ export function RaporProvider({ children }) {
     [data.governanceLocks, addToast]
   );
 
+  const authenticateUserWithPassword = useCallback(
+    (identifierInput, passwordInput) => {
+      const idNorm = String(identifierInput || '').trim().toLowerCase();
+      const pw = String(passwordInput || '');
+      if (!idNorm || !pw) {
+        addToast('Masukkan username/email dan password Anda.', 'error');
+        return { ok: false };
+      }
+
+      const matched = data.users.find((u) => {
+        if (u.role === 'superadmin') return false;
+        const uname = String(u.username || '').trim().toLowerCase();
+        const uemail = String(u.email || '').trim().toLowerCase();
+        return (uname && uname === idNorm) || (uemail && uemail === idNorm);
+      });
+
+      if (!matched) {
+        addToast('Username atau email tidak ditemukan. Pastikan akun sudah dibuat Admin.', 'error');
+        return { ok: false };
+      }
+
+      if (!matched.password || String(matched.password) !== pw) {
+        addToast('Password tidak sesuai. Gunakan Lupa Password atau minta reset ke Admin/Wali Kelas.', 'error');
+        return { ok: false };
+      }
+
+      loginAsUser(matched);
+      return { ok: true, user: matched };
+    },
+    [data.users, loginAsUser, addToast]
+  );
+
+  const requestForgotPassword = useCallback(
+    async (identifierInput) => {
+      const idNorm = String(identifierInput || '').trim().toLowerCase();
+      if (!idNorm) {
+        addToast('Masukkan username atau email terdaftar.', 'error');
+        return { ok: false };
+      }
+      const matched = data.users.find((u) => {
+        if (u.role === 'superadmin') return false;
+        const uname = String(u.username || '').trim().toLowerCase();
+        const uemail = String(u.email || '').trim().toLowerCase();
+        return (uname && uname === idNorm) || (uemail && uemail === idNorm);
+      });
+
+      if (!matched) {
+        addToast('Akun dengan username/email tersebut tidak ditemukan.', 'error');
+        return { ok: false };
+      }
+      if (!matched.email) {
+        addToast('Akun ini belum memiliki alamat email. Hubungi Admin atau Wali Kelas untuk reset password manual.', 'error');
+        return { ok: false };
+      }
+      if (!gasUrl) {
+        addToast('Backend Google Apps Script belum terhubung untuk kirim email. Minta Admin atau Wali Kelas mereset password secara manual.', 'error');
+        return { ok: false };
+      }
+      try {
+        await requestPasswordResetEmail(
+          gasUrl,
+          {
+            email: matched.email,
+            nama: matched.nama,
+            schoolName: data.school?.nama || 'SDIT Mutiara Insan',
+          },
+          gasSecret
+        );
+        addToast(`Kode verifikasi reset password dikirim ke email ${matched.email}.`, 'success');
+        return { ok: true, email: matched.email, userId: matched.id };
+      } catch (err) {
+        addToast(err.message || 'Gagal mengirim email reset password.', 'error');
+        return { ok: false };
+      }
+    },
+    [data.users, data.school?.nama, gasUrl, gasSecret, addToast]
+  );
+
+  const confirmForgotPasswordReset = useCallback(
+    async ({ email, code, newPassword }) => {
+      const cleanPw = String(newPassword || '').trim();
+      if (cleanPw.length < 4) {
+        addToast('Password baru minimal 4 karakter.', 'error');
+        return false;
+      }
+      try {
+        await verifyPasswordResetCode(gasUrl, { email, code }, gasSecret);
+        const nextUsers = data.users.map((u) =>
+          String(u.email || '').trim().toLowerCase() === String(email || '').trim().toLowerCase()
+            ? { ...u, password: cleanPw }
+            : u
+        );
+        const nextData = { ...data, users: nextUsers };
+        setData(nextData);
+        if (gasUrl) {
+          pushDataToSheets(gasUrl, nextData, gasSecret).catch(() => {});
+        }
+        addToast('Password berhasil diperbarui! Silakan login dengan password baru.', 'success');
+        return true;
+      } catch (err) {
+        addToast(err.message || 'Kode verifikasi reset password tidak valid.', 'error');
+        return false;
+      }
+    },
+    [data, gasUrl, gasSecret, addToast]
+  );
+
   const loginAsSuperadmin = useCallback(
     (passcodeInput) => {
       if (passcodeInput !== adminPasscode) {
@@ -457,6 +566,19 @@ export function RaporProvider({ children }) {
           canvasBg: '#EFF4EE',
           ...(prev.school?.themeColors || {}),
           ...colorPatch,
+        },
+      },
+    }));
+  }, []);
+
+  const updateLandingSettings = useCallback((patch) => {
+    setData((prev) => ({
+      ...prev,
+      school: {
+        ...prev.school,
+        landingSettings: {
+          ...(prev.school?.landingSettings || {}),
+          ...patch,
         },
       },
     }));
@@ -632,6 +754,133 @@ export function RaporProvider({ children }) {
         users: prev.users.filter((u) => u.id !== userId),
       }));
       addToast('Pengguna dihapus.', 'info');
+    },
+    [addToast]
+  );
+
+  const resetUserPasswordManual = useCallback(
+    (userId, newPassword) => {
+      const cleanPw = String(newPassword || '').trim();
+      if (cleanPw.length < 4) {
+        addToast('Password baru minimal 4 karakter.', 'error');
+        return false;
+      }
+      setData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === userId ? { ...u, password: cleanPw } : u)),
+      }));
+      addToast('Password pengguna berhasil direset manual.', 'success');
+      return true;
+    },
+    [addToast]
+  );
+
+  const upsertParentAccountForStudent = useCallback(
+    (studentObj, { username, email, password }) => {
+      const cleanUname = String(username || '').trim();
+      const cleanEmail = String(email || '').trim();
+      const cleanPw = String(password || '').trim();
+      if (!cleanUname && !cleanEmail) {
+        addToast('Isi minimal Username atau Email untuk akun Orang Tua.', 'error');
+        return false;
+      }
+      setData((prev) => {
+        const idx = prev.users.findIndex(
+          (u) => u.role === 'orang_tua' && u.studentId === studentObj.id
+        );
+        if (idx >= 0) {
+          const nextUsers = [...prev.users];
+          nextUsers[idx] = {
+            ...nextUsers[idx],
+            username: cleanUname || nextUsers[idx].username,
+            email: cleanEmail,
+            password: cleanPw || nextUsers[idx].password,
+            classId: studentObj.classId,
+            nama: studentObj.nama,
+            jabatan: `Orang Tua / Siswa • ${studentObj.classId}`,
+          };
+          return { ...prev, users: nextUsers };
+        }
+        const created = {
+          id: `ortu-${studentObj.id}-${Date.now().toString(36)}`,
+          role: 'orang_tua',
+          studentId: studentObj.id,
+          classId: studentObj.classId,
+          nama: studentObj.nama,
+          jabatan: `Orang Tua / Siswa • ${studentObj.classId}`,
+          username: cleanUname || `ortu.${studentObj.nis || studentObj.id}`,
+          email: cleanEmail,
+          password: cleanPw || '123456',
+        };
+        return { ...prev, users: [...prev.users, created] };
+      });
+      addToast(`Akun Orang Tua untuk ${studentObj.nama} disimpan.`, 'success');
+      return true;
+    },
+    [addToast]
+  );
+
+  const bulkImportAccounts = useCallback(
+    ({ accounts = [], waliMappings = {}, mapelMappings = {} }) => {
+      if (!accounts.length) {
+        addToast('Tidak ada baris akun valid di file Excel.', 'error');
+        return;
+      }
+      setData((prev) => {
+        const nextUsers = [...prev.users];
+        const createdIdByUsername = {};
+
+        accounts.forEach((acc) => {
+          const unameLower = String(acc.username || '').trim().toLowerCase();
+          const stMatchIdx = acc.studentId
+            ? nextUsers.findIndex((u) => u.role === 'orang_tua' && u.studentId === acc.studentId)
+            : nextUsers.findIndex((u) => String(u.username || '').trim().toLowerCase() === unameLower && unameLower);
+
+          if (stMatchIdx >= 0) {
+            nextUsers[stMatchIdx] = {
+              ...nextUsers[stMatchIdx],
+              ...acc,
+              password: acc.password || nextUsers[stMatchIdx].password,
+            };
+            if (unameLower) createdIdByUsername[unameLower] = nextUsers[stMatchIdx].id;
+          } else {
+            const newId = `${acc.role}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+            nextUsers.push({ id: newId, ...acc });
+            if (unameLower) createdIdByUsername[unameLower] = newId;
+          }
+        });
+
+        const nextClasses = prev.classes.map((c) => {
+          const waliUname = waliMappings[c.id];
+          if (waliUname && createdIdByUsername[waliUname]) {
+            return { ...c, waliKelasId: createdIdByUsername[waliUname] };
+          }
+          return c;
+        });
+
+        const nextMaster = prev.masterSubjects.map((ms) => {
+          const mapInfo = mapelMappings[ms.kode];
+          if (mapInfo && createdIdByUsername[mapInfo.username]) {
+            return {
+              ...ms,
+              ownerType: 'guru_mapel',
+              guruMapelId: createdIdByUsername[mapInfo.username],
+              assignedClasses: mapInfo.assignedClasses?.length
+                ? mapInfo.assignedClasses
+                : prev.classes.map((c) => c.id),
+            };
+          }
+          return ms;
+        });
+
+        return {
+          ...prev,
+          users: nextUsers,
+          classes: nextClasses,
+          masterSubjects: nextMaster,
+        };
+      });
+      addToast(`${accounts.length} akun pengguna berhasil diimpor & dipetakan.`, 'success');
     },
     [addToast]
   );
@@ -2221,6 +2470,9 @@ export function RaporProvider({ children }) {
     adminPasscode,
     setAdminPasscode,
     loginAsUser,
+    authenticateUserWithPassword,
+    requestForgotPassword,
+    confirmForgotPasswordReset,
     verifyTeacherPin,
     verifyStudentAccess,
     loginAsSuperadmin,
@@ -2249,6 +2501,7 @@ export function RaporProvider({ children }) {
     dismissToast,
     updateSchool,
     updateThemeColors,
+    updateLandingSettings,
     updateAcademicPeriod,
     updatePredikatRules,
     updateGovernanceLocks,
@@ -2259,6 +2512,9 @@ export function RaporProvider({ children }) {
     addUser,
     updateUser,
     deleteUser,
+    resetUserPasswordManual,
+    upsertParentAccountForStudent,
+    bulkImportAccounts,
     assignWaliKelas,
     assignGuruMapel,
     importDapodikStudents,

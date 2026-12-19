@@ -8,7 +8,10 @@ import {
   UserPlus,
   Trash2,
   Eye,
+  EyeOff,
   CheckCircle2,
+  Download,
+  KeyRound,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -19,6 +22,10 @@ import { PageTransition } from '../components/ui/PageTransition';
 import { PromotionArchivePanel } from '../components/rapor/PromotionArchivePanel';
 import { GovernanceLocksPanel } from '../components/rapor/GovernanceLocksPanel';
 import { parseDapodikExcelFile } from '../utils/dapodikImporter';
+import {
+  exportAccountTemplateXlsx,
+  importAccountsFromXlsx,
+} from '../utils/accountExcelHelper';
 
 export function SuperadminMappingPage({ onNavigate }) {
   const {
@@ -29,6 +36,8 @@ export function SuperadminMappingPage({ onNavigate }) {
     addUser,
     updateUser,
     deleteUser,
+    resetUserPasswordManual,
+    bulkImportAccounts,
     assignWaliKelas,
     assignGuruMapel,
     startBypass,
@@ -36,13 +45,22 @@ export function SuperadminMappingPage({ onNavigate }) {
   } = useRapor();
 
   const fileRef = useRef(null);
+  const accFileRef = useRef(null);
   const [previewImport, setPreviewImport] = useState(null);
   const [replaceMode, setReplaceMode] = useState(true);
   const [newYear, setNewYear] = useState('');
   const [userModal, setUserModal] = useState(false);
+  const [userFilter, setUserFilter] = useState('ALL'); // 'ALL' | 'staff' | 'orang_tua'
+  const [showCreatePw, setShowCreatePw] = useState(false);
+  const [resetPwUser, setResetPwUser] = useState(null);
+  const [resetPwValue, setResetPwValue] = useState('');
+  const [showResetPw, setShowResetPw] = useState(false);
   const [newUser, setNewUser] = useState({
     nama: '',
     role: 'wali_kelas',
+    username: '',
+    email: '',
+    password: '',
     classId: data.classes[0]?.id || 'Kelas 1A',
     subjectKode: data.masterSubjects[0]?.kode || 'PAI',
   });
@@ -82,6 +100,8 @@ export function SuperadminMappingPage({ onNavigate }) {
   const handleCreateUser = (e) => {
     e.preventDefault();
     if (!newUser.nama.trim()) return;
+    const cleanUname = (newUser.username || newUser.email || newUser.nama.toLowerCase().replace(/[^a-z0-9]+/g, '.')).trim();
+    const cleanPw = (newUser.password || '123456').trim();
     const payload =
       newUser.role === 'wali_kelas'
         ? {
@@ -89,6 +109,9 @@ export function SuperadminMappingPage({ onNavigate }) {
             role: 'wali_kelas',
             classId: newUser.classId,
             jabatan: `Wali ${newUser.classId}`,
+            username: cleanUname,
+            email: newUser.email.trim(),
+            password: cleanPw,
           }
         : newUser.role === 'guru_mapel'
           ? {
@@ -97,11 +120,17 @@ export function SuperadminMappingPage({ onNavigate }) {
               subjectKode: newUser.subjectKode,
               assignedClasses: data.classes.map((c) => c.id),
               jabatan: `Guru Mapel ${newUser.subjectKode}`,
+              username: cleanUname,
+              email: newUser.email.trim(),
+              password: cleanPw,
             }
           : {
               nama: newUser.nama.trim(),
               role: newUser.role,
               jabatan: newUser.role === 'kepala_sekolah' ? 'Kepala Sekolah' : 'Super Admin',
+              username: cleanUname,
+              email: newUser.email.trim(),
+              password: cleanPw,
             };
 
     const created = addUser(payload);
@@ -111,10 +140,35 @@ export function SuperadminMappingPage({ onNavigate }) {
     setNewUser({
       nama: '',
       role: 'wali_kelas',
+      username: '',
+      email: '',
+      password: '',
       classId: data.classes[0]?.id || 'Kelas 1A',
       subjectKode: data.masterSubjects[0]?.kode || 'PAI',
     });
     setUserModal(false);
+  };
+
+  const handleDownloadAccountTemplate = async () => {
+    await exportAccountTemplateXlsx({
+      classes: data.classes,
+      students: data.students,
+      masterSubjects: data.masterSubjects,
+      users: data.users,
+    });
+    addToast('Template pembuatan akun (.xlsx) berhasil diunduh.', 'success');
+  };
+
+  const handleImportAccounts = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = await importAccountsFromXlsx(file, { students: data.students });
+      bulkImportAccounts(parsed);
+    } catch (err) {
+      addToast(`Gagal import akun: ${err?.message || 'File tidak valid'}`, 'error');
+    }
+    e.target.value = '';
   };
 
   const toggleGuruMapelClass = (subj, clsId) => {
@@ -264,7 +318,7 @@ export function SuperadminMappingPage({ onNavigate }) {
           <CardHeader>
             <CardTitle
               icon={Upload}
-              subtitle="Saat ini sudah terisi 179 siswa dari file Dapodik di 9 Rombel"
+              subtitle={`Saat ini terdaftar ${data.students.length} siswa di ${data.classes.length} Rombel`}
             >
               Import Database Siswa Dapodik (.xlsx)
             </CardTitle>
@@ -465,66 +519,124 @@ export function SuperadminMappingPage({ onNavigate }) {
         </CardContent>
       </Card>
 
-      {/* Daftar Seluruh Akun Guru & Pimpinan */}
+      {/* Daftar Seluruh Akun Guru, Pimpinan & Orang Tua + Template Excel Akun */}
       <Card>
-        <CardHeader>
-          <CardTitle icon={ShieldCheck} subtitle="Daftar akun yang dapat diakses atau di-bypass oleh Superadmin">
-            Manajemen Akun Pengguna
+        <CardHeader className="flex-col lg:flex-row lg:items-center">
+          <CardTitle
+            icon={ShieldCheck}
+            subtitle="Buat akun masal via Template Excel (.xlsx), atur username/email, dan reset password manual"
+          >
+            Manajemen Akun Pengguna ({data.users.length})
           </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="xs" variant="outline" icon={Download} onClick={handleDownloadAccountTemplate}>
+              Template Akun (.xlsx)
+            </Button>
+            <Button size="xs" variant="soft" icon={Upload} onClick={() => accFileRef.current?.click()}>
+              Import Akun Excel
+            </Button>
+            <input
+              ref={accFileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleImportAccounts}
+              className="hidden"
+            />
+            <Button size="xs" variant="primary" icon={UserPlus} onClick={() => setUserModal(true)}>
+              Tambah Akun
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {data.users.map((u) => (
-              <div
-                key={u.id}
-                className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-white"
+        <CardContent className="space-y-4">
+          <div className="inline-flex bg-[#F4F7F3] p-1 rounded-xl border border-[#DCE5D9]">
+            {[
+              { id: 'ALL', label: `Semua (${data.users.length})` },
+              {
+                id: 'staff',
+                label: `Guru & Pimpinan (${data.users.filter((u) => u.role !== 'orang_tua').length})`,
+              },
+              {
+                id: 'orang_tua',
+                label: `Orang Tua (${data.users.filter((u) => u.role === 'orang_tua').length})`,
+              },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setUserFilter(t.id)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  userFilter === t.id ? 'bg-white text-navy-800 shadow-sm' : 'text-slate-500'
+                }`}
               >
-                <div className="min-w-0">
-                  <Badge
-                    variant={
-                      u.role === 'superadmin'
-                        ? 'emerald'
-                        : u.role === 'kepala_sekolah'
-                          ? 'sky'
-                          : u.role === 'guru_mapel'
-                            ? 'violet'
-                            : 'amber'
-                    }
-                  >
-                    {u.jabatan}
-                  </Badge>
-                  <p className="text-xs font-bold text-slate-800 truncate mt-1">{u.nama}</p>
-                  {u.role !== 'superadmin' && (
-                    <div className="mt-1.5 flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold text-slate-500">PIN:</span>
-                      <input
-                        type="text"
-                        value={u.accessPin || ''}
-                        onChange={(e) => updateUser(u.id, { accessPin: e.target.value })}
-                        placeholder={data.governanceLocks?.defaultTeacherPin || '123456'}
-                        className="w-20 px-1.5 py-0.5 text-[11px] font-mono border border-slate-200 rounded bg-slate-50"
-                      />
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {u.role !== 'superadmin' && (
-                    <>
-                      <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
-                        Bypass
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={() => deleteUser(u.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
+                {t.label}
+              </button>
             ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.users
+              .filter((u) => {
+                if (userFilter === 'staff') return u.role !== 'orang_tua';
+                if (userFilter === 'orang_tua') return u.role === 'orang_tua';
+                return true;
+              })
+              .map((u) => (
+                <div
+                  key={u.id}
+                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-white"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <Badge
+                      variant={
+                        u.role === 'superadmin'
+                          ? 'emerald'
+                          : u.role === 'kepala_sekolah'
+                            ? 'sky'
+                            : u.role === 'guru_mapel'
+                              ? 'violet'
+                              : 'amber'
+                      }
+                    >
+                      {u.jabatan}
+                    </Badge>
+                    <p className="text-xs font-bold text-slate-800 truncate pt-0.5">{u.nama}</p>
+                    {u.role !== 'superadmin' && (
+                      <p className="text-[11px] text-slate-500 truncate">
+                        @{u.username || '-'} {u.email ? `• ${u.email}` : ''}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {u.role !== 'superadmin' && (
+                      <>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          icon={KeyRound}
+                          onClick={() => {
+                            setResetPwUser(u);
+                            setResetPwValue('');
+                            setShowResetPw(false);
+                          }}
+                          title="Reset Password Manual"
+                        >
+                          Reset PW
+                        </Button>
+                        <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
+                          Bypass
+                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => deleteUser(u.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
           </div>
         </CardContent>
       </Card>
@@ -621,6 +733,49 @@ export function SuperadminMappingPage({ onNavigate }) {
               <option value="kepala_sekolah">Kepala Sekolah</option>
             </select>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Username Login *</label>
+              <input
+                type="text"
+                required
+                value={newUser.username}
+                onChange={(e) => setNewUser((u) => ({ ...u, username: e.target.value }))}
+                placeholder="Contoh: siti.aminah"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Email (Untuk Lupa PW)</label>
+              <input
+                type="email"
+                value={newUser.email}
+                onChange={(e) => setNewUser((u) => ({ ...u, email: e.target.value }))}
+                placeholder="nama@sekolah.sch.id"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Password Awal *</label>
+            <div className="relative">
+              <input
+                type={showCreatePw ? 'text' : 'password'}
+                required
+                value={newUser.password}
+                onChange={(e) => setNewUser((u) => ({ ...u, password: e.target.value }))}
+                placeholder="Minimal 4 karakter..."
+                className="w-full pl-3.5 pr-10 py-2 text-sm border border-slate-200 rounded-xl"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCreatePw((s) => !s)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800"
+              >
+                {showCreatePw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
           {newUser.role === 'wali_kelas' && (
             <div>
               <label className="block text-xs font-semibold text-slate-600 mb-1">Ditugaskan ke Kelas</label>
@@ -654,6 +809,53 @@ export function SuperadminMappingPage({ onNavigate }) {
             </div>
           )}
         </form>
+      </Modal>
+
+      {/* Modal Reset Password Manual (Superadmin) */}
+      <Modal
+        open={Boolean(resetPwUser)}
+        onClose={() => setResetPwUser(null)}
+        title={`Reset Password — ${resetPwUser?.nama || ''}`}
+        subtitle={`Username: @${resetPwUser?.username || '-'} • ${resetPwUser?.jabatan || ''}`}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setResetPwUser(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (resetUserPasswordManual(resetPwUser.id, resetPwValue)) {
+                  setResetPwUser(null);
+                }
+              }}
+            >
+              Simpan Password Baru
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <label className="block text-xs font-bold text-navy-800">Password Baru (min. 4 karakter)</label>
+          <div className="relative">
+            <input
+              type={showResetPw ? 'text' : 'password'}
+              autoFocus
+              value={resetPwValue}
+              onChange={(e) => setResetPwValue(e.target.value)}
+              placeholder="Masukkan password baru..."
+              className="w-full pl-3.5 pr-10 py-2.5 text-sm border border-slate-200 rounded-xl"
+            />
+            <button
+              type="button"
+              onClick={() => setShowResetPw((s) => !s)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800"
+            >
+              {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
+          </div>
+        </div>
       </Modal>
     </PageTransition>
   );

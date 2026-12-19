@@ -98,3 +98,48 @@ export async function archiveZipFileToDrive(
   if (!json.ok) throw new Error(json.error || 'Gagal mengunggah arsip ZIP ke Google Drive.');
   return json;
 }
+
+export async function requestPasswordResetEmail(
+  webAppUrl,
+  { email, nama, schoolName },
+  apiSecret = ''
+) {
+  if (!webAppUrl) throw new Error('Backend Google Apps Script belum terhubung.');
+  const res = await fetch(webAppUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'sendPasswordResetEmail',
+      secret: apiSecret || undefined,
+      email,
+      nama,
+      schoolName,
+    }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal mengirim email reset password.`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Gagal mengirim email reset password.');
+  return json;
+}
+
+export async function verifyPasswordResetCode(
+  webAppUrl,
+  { email, code },
+  apiSecret = ''
+) {
+  if (!webAppUrl) throw new Error('Backend Google Apps Script belum terhubung.');
+  const res = await fetch(webAppUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'verifyResetCode',
+      secret: apiSecret || undefined,
+      email,
+      code,
+    }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal memverifikasi kode reset.`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Kode reset tidak valid.');
+  return json;
+}

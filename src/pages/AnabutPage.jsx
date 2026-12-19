@@ -33,6 +33,7 @@ import {
   importAnabutXlsx,
 } from '../utils/raporTemplatesHelper';
 import { formatScore, resolveEffectiveSubjectConfig } from '../utils/raporCalculations';
+import { UserLoginSplitCard } from '../components/auth/UserLoginModal';
 
 function buildDefaultItemsForTps(tps = []) {
   const safeTps = tps.length > 0 ? tps : [{ id: '', kode: 'TP 1.1' }];
@@ -206,100 +207,21 @@ export function AnabutPage({ standalone = false, onNavigate }) {
 
   // SSO Gate for standalone /anabut when user is not yet signed in as Guru / Kepsek / Admin
   if (standalone && (!isAuthenticated || activeUser?.role === 'orang_tua')) {
-    const teacherAccounts = data.users.filter(
-      (u) => u.role === 'wali_kelas' || u.role === 'guru_mapel' || u.role === 'kepala_sekolah'
-    );
     return (
-      <div className="min-h-screen bg-[#F6F6F2] text-navy-800 flex items-center justify-center p-4">
-        <div className="max-w-2xl w-full bg-white border border-[#E5E8E3] rounded-2xl p-6 sm:p-8 shadow-soft space-y-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-2xl bg-forest-800 text-white flex items-center justify-center shrink-0">
-                <FlaskConical className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider text-primary-600">
-                  <ShieldCheck className="w-3.5 h-3.5" /> SSO Terintegrasi E-Rapor
-                </span>
-                <h1 className="text-lg sm:text-xl font-extrabold text-navy-800">
-                  Masuk ke Dapur Soal (`/anabut`)
-                </h1>
-              </div>
-            </div>
-            <Button size="xs" variant="outline" icon={ArrowLeft} onClick={() => navigateRoute('/')}>
-              Portal Utama
-            </Button>
-          </div>
-
-          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            Gunakan akun Guru / Kepala Sekolah yang sama dengan E-Rapor. Jika Anda sudah masuk di E-Rapor, halaman <code>/anabut</code> akan otomatis masuk tanpa login ulang.
-          </p>
-
-          {pendingSsoUser ? (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (verifyTeacherPin(pendingSsoUser, ssoPin)) {
-                  loginAsUser(pendingSsoUser);
-                  setPendingSsoUser(null);
-                }
-              }}
-              className="p-4 rounded-xl bg-pastel-cream border border-[#EAE1CF] space-y-3"
-            >
-              <p className="text-xs font-extrabold text-navy-800">
-                Verifikasi PIN untuk {pendingSsoUser.nama}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <input
-                  type="password"
-                  autoFocus
-                  required
-                  value={ssoPin}
-                  onChange={(e) => setSsoPin(e.target.value)}
-                  placeholder="Masukkan PIN akses guru..."
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
-                />
-                <Button type="button" size="xs" variant="outline" onClick={() => setPendingSsoUser(null)}>
-                  Ganti Akun
-                </Button>
-                <Button type="submit" size="xs" variant="primary" icon={LogIn}>
-                  Masuk /anabut
-                </Button>
-              </div>
-            </form>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
-              {teacherAccounts.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => {
-                    if (data.governanceLocks?.requireLoginPin) {
-                      setPendingSsoUser(u);
-                      setSsoPin('');
-                    } else {
-                      loginAsUser(u);
-                    }
-                  }}
-                  className="text-left p-3.5 rounded-xl border border-[#DCEADF] bg-pastel-mint hover:bg-white transition-all flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-extrabold text-navy-800 truncate">{u.nama}</div>
-                    <div className="text-[11px] font-semibold text-primary-700 truncate">{u.jabatan}</div>
-                  </div>
-                  <LogIn className="w-4 h-4 text-forest-800 shrink-0" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="pt-3 border-t border-[#EEF0EC] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-slate-500">Masuk sebagai Superadmin?</span>
-            <Button size="xs" variant="soft" onClick={() => navigateRoute('/admin')}>
-              Login Superadmin (/admin)
-            </Button>
-          </div>
+      <div
+        style={{ backgroundColor: 'var(--theme-canvas)' }}
+        className="min-h-screen flex flex-col items-center justify-center p-4 space-y-4"
+      >
+        <div className="w-full max-w-3xl flex items-center justify-between">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-[#DCE5D9] text-xs font-extrabold text-navy-800 shadow-sm">
+            <ShieldCheck className="w-3.5 h-3.5 text-primary-600" />
+            SSO Terintegrasi — Masuk ke /anabut
+          </span>
+          <Button size="xs" variant="outline" icon={ArrowLeft} onClick={() => navigateRoute('/')}>
+            Portal Utama
+          </Button>
         </div>
+        <UserLoginSplitCard />
       </div>
     );
   }

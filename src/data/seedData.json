@@ -15,6 +15,20 @@
       "sidebarBg": "#14261C",
       "accentColor": "#8CE000",
       "canvasBg": "#EFF4EE"
+    },
+    "landingSettings": {
+      "badgeText": "PORTAL AKADEMIK KURIKULUM MERDEKA",
+      "heroTitleTop": "Bangun Masa Depan.",
+      "heroTitleAccent": "Rapor Digital Bermutu.",
+      "heroDesc": "Platform penilaian terintegrasi untuk Kepala Sekolah, Wali Kelas, Guru Mapel, dan Orang Tua Siswa dengan analisis butir soal serta arsip PDF.",
+      "heroImageUrl": "",
+      "loginImageUrl": "",
+      "gallery": [
+        { "title": "Lingkungan Belajar Nyaman", "subtitle": "Kegiatan Akademik", "imageUrl": "" },
+        { "title": "Evaluasi Terukur", "subtitle": "Kurikulum Merdeka", "imageUrl": "" },
+        { "title": "Pembiasaan Karakter", "subtitle": "Profil Lulusan", "imageUrl": "" },
+        { "title": "Kolaborasi Sekolah & Ortu", "subtitle": "Rapor Digital", "imageUrl": "" }
+      ]
     }
   },
   "academicPeriod": {
