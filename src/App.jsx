@@ -60,6 +60,9 @@ function AppShell() {
   // Ensure activeTab is always allowed for the current role (or when bypassing)
   useEffect(() => {
     const allowed = ALL_NAV_ITEMS.filter((n) => n.roles.includes(role)).map((n) => n.id);
+    if (role === 'superadmin') {
+      allowed.push('mapping', 'pengaturan');
+    }
     if (!allowed.includes(activeTab)) {
       setActiveTab(getDefaultTabForRole(role));
     }
@@ -70,7 +73,17 @@ function AppShell() {
       case 'monitoring':
         return <MonitoringPage key="monitoring" onNavigate={setActiveTab} />;
       case 'mapping':
-        return <SuperadminMappingPage key="mapping" onNavigate={setActiveTab} />;
+      case 'import_siswa':
+      case 'import_akun':
+      case 'pusat_template':
+      case 'periode_kenaikan':
+        return (
+          <SuperadminMappingPage
+            key="mapping"
+            sectionTab={activeTab === 'mapping' ? 'import_siswa' : activeTab}
+            onNavigate={setActiveTab}
+          />
+        );
       case 'guru_mapel_panel':
         return <GuruMapelPage key="guru_mapel_panel" />;
       case 'orang_tua_portal':
@@ -94,7 +107,16 @@ function AppShell() {
       case 'rapor':
         return <ReportCardPage key="rapor" onNavigate={setActiveTab} />;
       case 'pengaturan':
-        return <SettingsPage key="pengaturan" />;
+      case 'pengaturan_tampilan':
+      case 'pengaturan_penilaian':
+      case 'pengaturan_cloud':
+        return (
+          <SettingsPage
+            key="pengaturan"
+            sectionTab={activeTab === 'pengaturan' ? 'pengaturan_tampilan' : activeTab}
+            onNavigate={setActiveTab}
+          />
+        );
       default:
         return <DashboardPage key="dashboard" onNavigate={setActiveTab} />;
     }
@@ -119,7 +141,7 @@ function AppShell() {
         <Topbar
           activeTab={activeTab}
           onOpenMobile={() => setMobileOpen(true)}
-          onOpenCloudSettings={() => setActiveTab('pengaturan')}
+          onOpenCloudSettings={() => setActiveTab('pengaturan_cloud')}
           onOpenRoleModal={() => setRoleModalOpen(true)}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}

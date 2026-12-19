@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { Table2, Download, ArrowUpDown, FileCheck2, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Table2, Download, Upload, ArrowUpDown, FileCheck2, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -33,6 +34,7 @@ export function LegerPage({ onNavigate }) {
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState('no');
   const tableRef = useRef(null);
+  const importCsvRef = useRef(null);
 
   const clsObj = data.classes.find((c) => c.id === activeClassId);
   const waliObj = data.users.find((u) => u.id === clsObj?.waliKelasId);
@@ -62,6 +64,57 @@ export function LegerPage({ onNavigate }) {
     const s = String(v ?? '').replace(/"/g, '""');
     const escaped = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
     return `"${escaped}"`;
+  };
+
+  const handleImportCsvCatatan = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+      const headerIdx = rawRows.findIndex((r) =>
+        r.some((c) => String(c || '').toUpperCase().includes('NAMA PESERTA'))
+      );
+      if (headerIdx < 0) {
+        addToast('Header CSV Leger tidak dikenali.', 'error');
+        e.target.value = '';
+        return;
+      }
+      const headers = rawRows[headerIdx].map((h) => String(h || '').trim().toUpperCase());
+      const colNis = headers.indexOf('NIS');
+      const colNisn = headers.indexOf('NISN');
+      const colNama = headers.findIndex((h) => h.includes('NAMA PESERTA'));
+      const colCatatan = headers.findIndex((h) => h.includes('CATATAN WALAS'));
+      if (colCatatan < 0) {
+        addToast('Kolom CATATAN WALAS tidak ditemukan pada file CSV/Excel.', 'error');
+        e.target.value = '';
+        return;
+      }
+      let updated = 0;
+      for (let i = headerIdx + 1; i < rawRows.length; i++) {
+        const row = rawRows[i] || [];
+        const nis = colNis >= 0 ? String(row[colNis] || '').replace(/^'/, '').trim() : '';
+        const nisn = colNisn >= 0 ? String(row[colNisn] || '').replace(/^'/, '').trim() : '';
+        const nama = colNama >= 0 ? String(row[colNama] || '').replace(/^'/, '').trim() : '';
+        const cat = String(row[colCatatan] || '').replace(/^'/, '').trim();
+        const found = leger.rows.find(
+          (r) =>
+            (nisn && String(r.student.nisn || '').trim() === nisn) ||
+            (nis && String(r.student.nis || '').trim() === nis) ||
+            (nama && r.student.nama.trim().toLowerCase() === nama.toLowerCase())
+        );
+        if (found) {
+          updateCatatanOverride(found.student.id, activeSubPeriode, cat);
+          updated += 1;
+        }
+      }
+      addToast(`Catatan Wali Kelas dari CSV/Excel diimpor untuk ${updated} siswa.`, 'success');
+    } catch (err) {
+      addToast(`Gagal import CSV: ${err?.message || 'Error'}`, 'error');
+    }
+    e.target.value = '';
   };
 
   const handleExportCsv = () => {
@@ -166,6 +219,16 @@ export function LegerPage({ onNavigate }) {
             <Button size="sm" variant="outline" icon={Download} onClick={handleExportCsv}>
               Export CSV
             </Button>
+            <Button size="sm" variant="soft" icon={Upload} onClick={() => importCsvRef.current?.click()}>
+              Import Catatan CSV
+            </Button>
+            <input
+              ref={importCsvRef}
+              type="file"
+              accept=".csv,.xlsx,.xls"
+              onChange={handleImportCsvCatatan}
+              className="hidden"
+            />
             <DownloadAllAssessmentsButton
               classId={activeClassId}
               size="sm"

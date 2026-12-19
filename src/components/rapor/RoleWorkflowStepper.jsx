@@ -46,13 +46,13 @@ export function RoleWorkflowStepper({
     if (role !== 'superadmin') return [];
     const warns = [];
     if (adminPasscode === 'admin123') {
-      warns.push({ label: 'Passcode admin masih default (admin123)', target: 'pengaturan' });
+      warns.push({ label: 'Passcode admin masih default (admin123)', target: 'pengaturan_cloud' });
     }
     if (!locks.requireLoginPin) {
-      warns.push({ label: 'Mode PIN Login Live belum diaktifkan', target: 'mapping' });
+      warns.push({ label: 'Mode PIN Login Live belum diaktifkan', target: 'pengaturan_penilaian' });
     }
     if (!gasUrl) {
-      warns.push({ label: 'URL Google Apps Script Cloud belum dihubungkan', target: 'pengaturan' });
+      warns.push({ label: 'URL Google Apps Script Cloud belum dihubungkan', target: 'pengaturan_cloud' });
     }
     return warns;
   }, [role, adminPasscode, locks.requireLoginPin, gasUrl]);
@@ -68,19 +68,19 @@ export function RoleWorkflowStepper({
         steps: [
           {
             id: 'identitas',
-            title: 'Identitas, Kop & Periode',
+            title: 'Identitas, Kop & Tema',
             desc: `TA ${effectiveAcademic.tahunAkademik} • Smt ${effectiveAcademic.semester}`,
             done: Boolean(data.school?.nama && effectiveAcademic?.tahunAkademik),
-            actionLabel: 'Pengaturan',
-            onAction: () => onNavigate?.('pengaturan'),
+            actionLabel: 'Tampilan',
+            onAction: () => onNavigate?.('pengaturan_tampilan'),
           },
           {
             id: 'mapping',
             title: 'Data Siswa & Mapping Guru',
             desc: `${data.students.length} siswa • ${data.classes.length} rombel`,
             done: hasMapped,
-            actionLabel: 'Mapping',
-            onAction: () => onNavigate?.('mapping'),
+            actionLabel: 'Import & Mapping',
+            onAction: () => onNavigate?.('import_siswa'),
           },
           {
             id: 'governance',
@@ -88,7 +88,7 @@ export function RoleWorkflowStepper({
             desc: locks.requireLoginPin ? 'PIN Login Live Aktif' : 'PIN Login belum aktif',
             done: Boolean(locks.requireLoginPin),
             actionLabel: 'Keamanan & Kunci',
-            onAction: () => onNavigate?.('mapping'),
+            onAction: () => onNavigate?.('pengaturan_penilaian'),
           },
           {
             id: 'monitoring',
@@ -104,7 +104,7 @@ export function RoleWorkflowStepper({
             desc: gasUrl ? 'Google Sheets terhubung' : 'Simpan URL Apps Script',
             done: Boolean(gasUrl),
             actionLabel: 'Cloud GAS',
-            onAction: () => onNavigate?.('pengaturan'),
+            onAction: () => onNavigate?.('pengaturan_cloud'),
           },
         ],
       };

@@ -28,10 +28,11 @@ import { Button } from '../components/ui/Button';
 import { Modal } from '../components/ui/Modal';
 import { Badge } from '../components/ui/Badge';
 import { PageTransition } from '../components/ui/PageTransition';
+import { GovernanceLocksPanel } from '../components/rapor/GovernanceLocksPanel';
 import { DEFAULT_THEME_COLORS, THEME_PRESETS } from '../utils/themeColors';
 import gasScriptSource from '../../apps-script/Code.gs?raw';
 
-export function SettingsPage() {
+export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate }) {
   const {
     data,
     gasUrl,
@@ -166,8 +167,41 @@ export function SettingsPage() {
     addToast('File Code.gs diunduh.', 'success');
   };
 
+  const activeSection = ['pengaturan_tampilan', 'pengaturan_penilaian', 'pengaturan_cloud'].includes(sectionTab)
+    ? sectionTab
+    : 'pengaturan_tampilan';
+
   return (
     <PageTransition className="space-y-6">
+      {/* Sub-Menu Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-[#DCE5D9] shadow-card">
+        {[
+          { id: 'pengaturan_tampilan', label: 'Identitas, Logo, Tema & Landing' },
+          { id: 'pengaturan_penilaian', label: 'Penilaian, Predikat & Kunci Akses' },
+          { id: 'pengaturan_cloud', label: 'Cloud GAS, Passcode & Backup' },
+        ].map((tab) => {
+          const active = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onNavigate?.(tab.id)}
+              style={
+                active
+                  ? { backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }
+                  : undefined
+              }
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                active ? 'shadow-sm' : 'text-slate-600 hover:bg-[#EFF4EE]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeSection === 'pengaturan_tampilan' && (
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Identitas Sekolah */}
         <Card>
@@ -204,69 +238,6 @@ export function SettingsPage() {
                   onChange={(e) => updateSchool({ alamat: e.target.value })}
                   className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
                 />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Passcode Login Admin (`/admin`)
-                </label>
-                <input
-                  type="password"
-                  value={adminPasscode}
-                  onChange={(e) => setAdminPasscode(e.target.value)}
-                  placeholder="Masukkan passcode baru..."
-                  className="w-full px-3.5 py-2 text-sm font-mono border border-slate-200 rounded-xl"
-                />
-                {adminPasscode === 'admin123' && (
-                  <p className="text-[11px] font-bold text-[#A8382B] mt-1">
-                    Peringatan Keamanan: Masih memakai passcode default (admin123). Segera ganti sebelum aplikasi live!
-                  </p>
-                )}
-              </div>
-              <div className="sm:col-span-2 pt-1">
-                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                  Sumber Narasi Deskripsi Rapor (Pengaturan Superadmin)
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {[
-                    {
-                      id: 'tp',
-                      title: 'Versi Capaian TP',
-                      desc: 'Narasi rapor diambil dari deskripsi Tujuan Pembelajaran (TP) tertinggi & terendah.',
-                    },
-                    {
-                      id: 'bab',
-                      title: 'Versi Capaian BAB',
-                      desc: 'Narasi rapor diambil dari deskripsi Capaian BAB tertinggi & terendah.',
-                    },
-                  ].map((opt) => {
-                    const active = (school.deskripsiMode || 'tp') === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          updateSchool({ deskripsiMode: opt.id });
-                          addToast(`Sumber narasi rapor diubah ke ${opt.title}.`, 'success');
-                        }}
-                        className={`text-left p-3 rounded-xl border transition-all ${
-                          active
-                            ? 'bg-pastel-mint border-primary-500 text-navy-800 shadow-sm'
-                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="text-xs font-extrabold flex items-center justify-between">
-                          <span>{opt.title}</span>
-                          {active && (
-                            <span className="px-2 py-0.5 rounded-md bg-forest-800 text-white text-[10px]">
-                              Aktif
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{opt.desc}</p>
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </div>
           </CardContent>
@@ -400,8 +371,13 @@ export function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+      )}
 
-        {/* Backend Google Apps Script + Drive */}
+      {/* Section: Cloud GAS, Passcode Admin & Backup */}
+      {activeSection === 'pengaturan_cloud' && (
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Backend Google Apps Script + Drive + Passcode Admin */}
         <Card>
           <CardHeader>
             <CardTitle
@@ -517,7 +493,12 @@ export function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+      )}
 
+      {/* Section: Tampilan Tema & Landing (lanjutkan grid tampilan) */}
+      {activeSection === 'pengaturan_tampilan' && (
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* Pengaturan 3 Warna Tema Aplikasi (Sidebar, Aksen, Kanvas) */}
         <Card>
           <CardHeader>
@@ -806,15 +787,108 @@ export function SettingsPage() {
             </div>
           </CardContent>
         </Card>
+      </div>
+      )}
 
-        {/* Aturan Predikat & Backup/Cloudflare */}
+      {/* Section: Penilaian, Predikat & Kunci Akses */}
+      {activeSection === 'pengaturan_penilaian' && (
         <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle icon={Settings} subtitle="Batas minimum nilai predikat A, B, C, dan D">
-                Aturan Rentang Predikat
-              </CardTitle>
-            </CardHeader>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle icon={Settings} subtitle="Sumber narasi capaian rapor & visibilitas /anabut di sidebar">
+                  Mode Capaian &amp; Navigasi /anabut
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                    Sumber Narasi Deskripsi Rapor
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        id: 'tp',
+                        title: 'Versi Capaian TP',
+                        desc: 'Diambil dari deskripsi Tujuan Pembelajaran tertinggi & terendah.',
+                      },
+                      {
+                        id: 'bab',
+                        title: 'Versi Capaian BAB',
+                        desc: 'Diambil dari deskripsi Capaian BAB tertinggi & terendah.',
+                      },
+                    ].map((opt) => {
+                      const active = (school.deskripsiMode || 'tp') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            updateSchool({ deskripsiMode: opt.id });
+                            addToast(`Sumber narasi rapor diubah ke ${opt.title}.`, 'success');
+                          }}
+                          className={`text-left p-3 rounded-xl border transition-all ${
+                            active
+                              ? 'bg-pastel-mint border-primary-500 text-navy-800 shadow-sm'
+                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="text-xs font-extrabold flex items-center justify-between">
+                            <span>{opt.title}</span>
+                            {active && (
+                              <span className="px-2 py-0.5 rounded-md bg-forest-800 text-white text-[10px]">
+                                Aktif
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{opt.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-pastel-cream border border-[#EAE1CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-extrabold text-navy-800">
+                        Menu Dapur Soal (/anabut) di Sidebar
+                      </span>
+                      <Badge variant={showAnabutInSidebar ? 'emerald' : 'amber'}>
+                        {showAnabutInSidebar ? 'Muncul' : 'Hanya Via Link'}
+                      </Badge>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Sembunyikan dari sidebar agar guru fokus mengakses via link <code>/anabut</code>.
+                    </p>
+                  </div>
+                  <Button
+                    size="xs"
+                    variant={showAnabutInSidebar ? 'primary' : 'outline'}
+                    icon={showAnabutInSidebar ? Eye : EyeOff}
+                    onClick={() => {
+                      const nextVal = !showAnabutInSidebar;
+                      updateGovernanceLocks({ showAnabutInSidebar: nextVal });
+                      addToast(
+                        nextVal
+                          ? 'Menu /anabut ditampilkan di sidebar.'
+                          : 'Menu /anabut disembunyikan dari sidebar (akses via link /anabut).',
+                        'info'
+                      );
+                    }}
+                  >
+                    {showAnabutInSidebar ? 'Tampil di Sidebar' : 'Tersembunyi'}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle icon={Settings} subtitle="Batas minimum nilai predikat A, B, C, dan D">
+                  Aturan Rentang Predikat
+                </CardTitle>
+              </CardHeader>
             <CardContent className="space-y-3">
               {predikatRules.map((rule, idx) => (
                 <div
@@ -854,45 +928,36 @@ export function SettingsPage() {
               ))}
             </CardContent>
           </Card>
+          </div>
+          <GovernanceLocksPanel />
+        </div>
+      )}
 
+      {/* Backup & Passcode Card (hanya di pengaturan_cloud) */}
+      {activeSection === 'pengaturan_cloud' && (
           <Card>
             <CardHeader>
-              <CardTitle icon={Globe} subtitle="Backup lokal JSON & deploy Cloudflare Workers via GitHub">
-                Backup Data & Deploy Cloudflare
+              <CardTitle icon={Globe} subtitle="Passcode Admin, Backup lokal JSON & deploy Cloudflare Workers via GitHub">
+                Passcode Admin, Backup Data &amp; Cloudflare
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-pastel-cream border border-[#EAE1CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-extrabold text-navy-800">
-                      Menu Dapur Soal (/anabut) di Sidebar
-                    </span>
-                    <Badge variant={showAnabutInSidebar ? 'emerald' : 'amber'}>
-                      {showAnabutInSidebar ? 'Muncul' : 'Hanya Via Link'}
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-slate-600">
-                    Sembunyikan dari sidebar agar guru fokus mengakses via link <code>/anabut</code>.
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Passcode Login Admin (`/admin`)
+                </label>
+                <input
+                  type="password"
+                  value={adminPasscode}
+                  onChange={(e) => setAdminPasscode(e.target.value)}
+                  placeholder="Masukkan passcode baru..."
+                  className="w-full px-3.5 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                />
+                {adminPasscode === 'admin123' && (
+                  <p className="text-[11px] font-bold text-[#A8382B] mt-1">
+                    Peringatan Keamanan: Masih memakai passcode default (admin123). Segera ganti sebelum aplikasi live!
                   </p>
-                </div>
-                <Button
-                  size="xs"
-                  variant={showAnabutInSidebar ? 'primary' : 'outline'}
-                  icon={showAnabutInSidebar ? Eye : EyeOff}
-                  onClick={() => {
-                    const nextVal = !showAnabutInSidebar;
-                    updateGovernanceLocks({ showAnabutInSidebar: nextVal });
-                    addToast(
-                      nextVal
-                        ? 'Menu /anabut ditampilkan di sidebar.'
-                        : 'Menu /anabut disembunyikan dari sidebar (akses via link /anabut).',
-                      'info'
-                    );
-                  }}
-                >
-                  {showAnabutInSidebar ? 'Tampil di Sidebar' : 'Tersembunyi'}
-                </Button>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -924,8 +989,7 @@ export function SettingsPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </div>
+      )}
 
       <Modal
         open={resetModal}

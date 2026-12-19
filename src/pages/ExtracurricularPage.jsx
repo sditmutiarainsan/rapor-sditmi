@@ -56,7 +56,6 @@ export function ExtracurricularPage() {
   }, [data.ekskulList, selectedEkskul]);
 
   const currentEk = data.ekskulList.find((e) => e.id === selectedEkskul) || data.ekskulList[0];
-  if (!currentEk) return null;
 
   const teacherOptions = data.users.filter(
     (u) => u.role === 'wali_kelas' || u.role === 'guru_mapel' || u.role === 'superadmin'
@@ -67,7 +66,7 @@ export function ExtracurricularPage() {
     const q = query.trim().toLowerCase();
     const matchQ = !q || st.nama.toLowerCase().includes(q);
     if (!matchCls || !matchQ) return false;
-    if (onlyActive) {
+    if (onlyActive && currentEk) {
       const raw = currentPeriodStore.ekskulData?.[st.id]?.[activeSubPeriode]?.[currentEk.id];
       return Boolean(raw?.aktif);
     }
@@ -97,6 +96,21 @@ export function ExtracurricularPage() {
 
   return (
     <PageTransition className="space-y-5">
+      {!currentEk ? (
+        <Card className="p-8 text-center space-y-3">
+          <Trophy className="w-8 h-8 text-slate-400 mx-auto" />
+          <h3 className="text-base font-extrabold text-navy-800">Belum Ada Ekstrakurikuler</h3>
+          <p className="text-xs sm:text-sm text-slate-500">
+            Tambahkan kegiatan ekstrakurikuler terlebih dahulu agar pembina dan nilai siswa dapat diatur.
+          </p>
+          <div className="pt-1">
+            <Button size="sm" icon={Plus} onClick={() => setAddModal(true)}>
+              Tambah Ekstrakurikuler
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <>
       <Card className="p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -395,6 +409,8 @@ export function ExtracurricularPage() {
           </div>
         </CardContent>
       </Card>
+        </>
+      )}
 
       <Modal
         open={addModal}

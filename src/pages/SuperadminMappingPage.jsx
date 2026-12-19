@@ -20,14 +20,13 @@ import { Badge } from '../components/ui/Badge';
 import { Modal } from '../components/ui/Modal';
 import { PageTransition } from '../components/ui/PageTransition';
 import { PromotionArchivePanel } from '../components/rapor/PromotionArchivePanel';
-import { GovernanceLocksPanel } from '../components/rapor/GovernanceLocksPanel';
 import { parseDapodikExcelFile } from '../utils/dapodikImporter';
 import {
   exportAccountTemplateXlsx,
   importAccountsFromXlsx,
 } from '../utils/accountExcelHelper';
 
-export function SuperadminMappingPage({ onNavigate }) {
+export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' }) {
   const {
     data,
     updateSchool,
@@ -184,11 +183,43 @@ export function SuperadminMappingPage({ onNavigate }) {
     else onNavigate('dashboard');
   };
 
+  const activeSection = ['import_siswa', 'import_akun', 'pusat_template', 'periode_kenaikan'].includes(sectionTab)
+    ? sectionTab
+    : 'import_siswa';
+
   return (
     <PageTransition className="space-y-6">
-      {/* Row 1: Penentuan Periode Rapor & Import Excel Dapodik */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Periode Rapor */}
+      {/* Sub-Menu Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-[#DCE5D9] shadow-card">
+        {[
+          { id: 'import_siswa', label: 'Import Siswa & Rombel' },
+          { id: 'import_akun', label: 'Import & Akun Pengguna' },
+          { id: 'pusat_template', label: 'Pusat Template & Import' },
+          { id: 'periode_kenaikan', label: 'Periode & Kenaikan' },
+        ].map((tab) => {
+          const active = activeSection === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onNavigate?.(tab.id)}
+              style={
+                active
+                  ? { backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }
+                  : undefined
+              }
+              className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                active ? 'shadow-sm' : 'text-slate-600 hover:bg-[#EFF4EE]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Section: Periode Rapor (hanya di periode_kenaikan) */}
+      {activeSection === 'periode_kenaikan' && (
         <Card>
           <CardHeader>
             <CardTitle
@@ -312,7 +343,11 @@ export function SuperadminMappingPage({ onNavigate }) {
             </div>
           </CardContent>
         </Card>
+      )}
 
+      {/* Section: Import Siswa & Pemetaan Wali + Mapel */}
+      {activeSection === 'import_siswa' && (
+        <div className="space-y-6">
         {/* Import Database Siswa Dapodik */}
         <Card>
           <CardHeader>
@@ -363,7 +398,6 @@ export function SuperadminMappingPage({ onNavigate }) {
             </div>
           </CardContent>
         </Card>
-      </div>
 
       {/* Pemetaan Wali Kelas per Rombel */}
       <Card>
@@ -518,8 +552,11 @@ export function SuperadminMappingPage({ onNavigate }) {
           </div>
         </CardContent>
       </Card>
+        </div>
+      )}
 
-      {/* Daftar Seluruh Akun Guru, Pimpinan & Orang Tua + Template Excel Akun */}
+      {/* Section: Manajemen Akun & Template Import Akun */}
+      {activeSection === 'import_akun' && (
       <Card>
         <CardHeader className="flex-col lg:flex-row lg:items-center">
           <CardTitle
@@ -640,12 +677,13 @@ export function SuperadminMappingPage({ onNavigate }) {
           </div>
         </CardContent>
       </Card>
+      )}
 
-      {/* Kontrol Kunci Massal Bobot & Poin Anabut (Akses Guru) */}
-      <GovernanceLocksPanel />
+      {/* Pusat Template & Import Excel (khusus tab pusat_template) */}
+      {activeSection === 'pusat_template' && <PromotionArchivePanel view="templates" />}
 
-      {/* Pusat Template & Kenaikan Jenjang + Konfirmasi Keaktifan + Siswa Pindahan */}
-      <PromotionArchivePanel />
+      {/* Kenaikan Jenjang + Konfirmasi Keaktifan (khusus tab periode_kenaikan) */}
+      {activeSection === 'periode_kenaikan' && <PromotionArchivePanel view="promotion" />}
 
       {/* Modal Preview Import Dapodik */}
       <Modal

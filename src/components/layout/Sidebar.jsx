@@ -23,6 +23,12 @@ import {
   ChevronRight,
   PanelLeftClose,
   PanelLeftOpen,
+  Upload,
+  FileSpreadsheet,
+  CalendarDays,
+  Palette,
+  Lock,
+  Cloud,
 } from 'lucide-react';
 import { useRapor } from '../../context/RaporContext';
 
@@ -61,15 +67,41 @@ export const NAV_GROUPS = [
     icon: ShieldCheck,
     items: [
       { id: 'siswa', label: 'Data Siswa', icon: Users, roles: ['superadmin', 'wali_kelas'] },
-      { id: 'mapping', label: 'Import, Periode & Kenaikan', icon: ShieldCheck, roles: ['superadmin'] },
-      { id: 'pengaturan', label: 'Pengaturan, Logo & Cloud', icon: Settings, roles: ['superadmin'] },
+    ],
+    subGroups: [
+      {
+        id: 'sub_import',
+        label: 'Import & Pemetaan',
+        icon: Upload,
+        roles: ['superadmin'],
+        items: [
+          { id: 'import_siswa', label: 'Import Siswa & Rombel', icon: Upload, roles: ['superadmin'] },
+          { id: 'import_akun', label: 'Import & Akun Pengguna', icon: ShieldCheck, roles: ['superadmin'] },
+          { id: 'pusat_template', label: 'Pusat Template & Import', icon: FileSpreadsheet, roles: ['superadmin'] },
+          { id: 'periode_kenaikan', label: 'Periode & Kenaikan', icon: CalendarDays, roles: ['superadmin'] },
+        ],
+      },
+      {
+        id: 'sub_pengaturan',
+        label: 'Pengaturan Sistem',
+        icon: Settings,
+        roles: ['superadmin'],
+        items: [
+          { id: 'pengaturan_tampilan', label: 'Identitas, Tema & Landing', icon: Palette, roles: ['superadmin'] },
+          { id: 'pengaturan_penilaian', label: 'Penilaian & Kunci Akses', icon: Lock, roles: ['superadmin'] },
+          { id: 'pengaturan_cloud', label: 'Cloud GAS & Backup', icon: Cloud, roles: ['superadmin'] },
+        ],
+      },
     ],
   },
 ];
 
 export const ALL_NAV_ITEMS = [
   ...TOP_NAV_ITEMS,
-  ...NAV_GROUPS.flatMap((g) => g.items),
+  ...NAV_GROUPS.flatMap((g) => [
+    ...(g.items || []),
+    ...((g.subGroups || []).flatMap((sg) => sg.items || [])),
+  ]),
 ];
 
 const ROLE_LABELS = {
@@ -103,18 +135,27 @@ function SidebarContent({
     penilaian: true,
     laporan: true,
     administrasi: true,
+    sub_import: true,
+    sub_pengaturan: true,
   });
 
   const { school, classes, students, governanceLocks } = data;
   const role = activeUser?.role || 'superadmin';
   const showAnabutInSidebar = governanceLocks?.showAnabutInSidebar !== false;
   const topItems = TOP_NAV_ITEMS.filter((item) => item.roles.includes(role));
-  const visibleGroups = NAV_GROUPS.map((g) => ({
-    ...g,
-    items: g.items.filter(
+  const visibleGroups = NAV_GROUPS.map((g) => {
+    const items = (g.items || []).filter(
       (it) => it.roles.includes(role) && (it.id !== 'anabut' || showAnabutInSidebar)
-    ),
-  })).filter((g) => g.items.length > 0);
+    );
+    const subGroups = (g.subGroups || [])
+      .filter((sg) => !sg.roles || sg.roles.includes(role))
+      .map((sg) => ({
+        ...sg,
+        items: (sg.items || []).filter((it) => it.roles.includes(role)),
+      }))
+      .filter((sg) => sg.items.length > 0);
+    return { ...g, items, subGroups };
+  }).filter((g) => g.items.length > 0 || g.subGroups.length > 0);
 
   const classStudentsCount = students.filter(
     (s) => s.status !== 'nonaktif' && s.classId === activeClassId
@@ -276,16 +317,21 @@ function SidebarContent({
           <div className="space-y-1">{topItems.map((item) => renderNavButton(item, false))}</div>
         )}
 
-        {/* Collapsible Groups with Indented Sub-menus */}
+        {/* Collapsible Groups with Indented Sub-menus & Sub-submenus */}
         {visibleGroups.map((group) => {
           const GroupIcon = group.icon;
           const isOpen = openGroups[group.id] !== false;
-          const hasActiveChild = group.items.some((it) => it.id === activeTab);
+          const hasActiveChild =
+            group.items.some((it) => it.id === activeTab) ||
+            (group.subGroups || []).some((sg) => sg.items.some((it) => it.id === activeTab));
 
           if (collapsed) {
             return (
               <div key={group.id} className="pt-2 border-t border-white/10 space-y-1">
                 {group.items.map((item) => renderNavButton(item, true))}
+                {(group.subGroups || []).flatMap((sg) =>
+                  sg.items.map((item) => renderNavButton(item, true))
+                )}
               </div>
             );
           }
@@ -313,8 +359,40 @@ function SidebarContent({
               </button>
 
               {isOpen && (
-                <div className="mt-1 ml-2.5 pl-2.5 border-l border-white/15 space-y-0.5">
+                <div className="mt-1 ml-2.5 pl-2.5 border-l border-white/15 space-y-1">
                   {group.items.map((item) => renderNavButton(item, true))}
+
+                  {(group.subGroups || []).map((sg) => {
+                    const SubIcon = sg.icon;
+                    const subOpen = openGroups[sg.id] !== false;
+                    const hasSubActive = sg.items.some((it) => it.id === activeTab);
+                    return (
+                      <div key={sg.id} className="pt-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroup(sg.id)}
+                          className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors ${
+                            hasSubActive ? 'text-white' : 'text-white/60 hover:text-white/90'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <SubIcon className="w-3 h-3 opacity-80 shrink-0" />
+                            <span className="truncate">{sg.label}</span>
+                          </span>
+                          {subOpen ? (
+                            <ChevronDown className="w-3 h-3 opacity-60 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3 h-3 opacity-60 shrink-0" />
+                          )}
+                        </button>
+                        {subOpen && (
+                          <div className="mt-0.5 ml-2.5 pl-2 border-l border-white/15 space-y-0.5">
+                            {sg.items.map((item) => renderNavButton(item, true))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

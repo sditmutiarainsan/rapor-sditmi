@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   ArrowUpCircle,
   Download,
+  Upload,
   UserPlus,
   CheckCircle2,
   FileSpreadsheet,
@@ -17,7 +18,15 @@ import {
   exportAbsensiTemplateXlsx,
   exportProfilTemplateXlsx,
   exportEkskulTemplateXlsx,
+  importAbsensiXlsx,
+  importProfilXlsx,
+  importEkskulXlsx,
 } from '../../utils/raporTemplatesHelper';
+import { parseDapodikExcelFile } from '../../utils/dapodikImporter';
+import {
+  exportAccountTemplateXlsx,
+  importAccountsFromXlsx,
+} from '../../utils/accountExcelHelper';
 
 function suggestNextAcademicYear(curYear = '2026/2027') {
   const m = String(curYear).match(/(\d{4})\s*\/\s*(\d{4})/);
@@ -41,15 +50,26 @@ function projectNextClass(curClassId, classes = []) {
   return { targetClassId: sameGrade ? sameGrade.id : curClassId, graduated: false };
 }
 
-export function PromotionArchivePanel() {
+export function PromotionArchivePanel({ view = 'all' }) {
   const {
     data,
     activeClassId,
     activeSubPeriode,
     currentPeriodStore,
     promoteStudentsToNewYear,
+    importDapodikStudents,
+    bulkImportAbsensi,
+    bulkImportProfil,
+    bulkImportEkskul,
+    bulkImportAccounts,
     addToast,
   } = useRapor();
+
+  const siswaImportRef = useRef(null);
+  const absensiImportRef = useRef(null);
+  const profilImportRef = useRef(null);
+  const ekskulImportRef = useRef(null);
+  const akunImportRef = useRef(null);
 
   const [sourceYear, setSourceYear] = useState(data.academicPeriod?.tahunAkademik || '2026/2027');
   const [targetYear, setTargetYear] = useState(() =>
@@ -131,124 +151,308 @@ export function PromotionArchivePanel() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Pusat Template Rapor Siap Pakai */}
+      {/* 1. Pusat Template & Import Excel Rapor Siap Pakai */}
+      {(view === 'all' || view === 'templates') && (
       <Card>
         <CardHeader>
           <CardTitle
             icon={FileSpreadsheet}
-            subtitle={`Unduh seluruh template Excel siap pakai untuk kebutuhan pengisian E-Rapor (${activeClassId})`}
+            subtitle={`Setiap template Excel memiliki pasangan tombol Import langsung di sebelahnya (${activeClassId})`}
           >
-            Pusat Template Rapor Siap Pakai (.xlsx)
+            Pusat Template &amp; Import Excel (.xlsx)
           </CardTitle>
-          <Badge variant="emerald">Siap Import</Badge>
+          <Badge variant="emerald">Ekspor &amp; Import Lengkap</Badge>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {/* 1. Siswa */}
             <div className="p-3.5 rounded-2xl bg-pastel-mint border border-[#DCEADF] flex flex-col justify-between gap-2.5">
               <div>
-                <h5 className="text-xs font-extrabold text-navy-800">1. Template Database Siswa</h5>
+                <h5 className="text-xs font-extrabold text-navy-800">1. Database Siswa</h5>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   Format Dapodik &amp; siswa pindahan seluruh rombel.
                 </p>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                icon={Download}
-                onClick={() => {
-                  exportSiswaTemplateXlsx({ students: data.students });
-                  addToast('Template Database Siswa diunduh.', 'success');
-                }}
-              >
-                Unduh Template Siswa
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={() => {
+                    exportSiswaTemplateXlsx({ students: data.students });
+                    addToast('Template Database Siswa diunduh.', 'success');
+                  }}
+                >
+                  Template
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => siswaImportRef.current?.click()}
+                >
+                  Import
+                </Button>
+                <input
+                  ref={siswaImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const parsed = await parseDapodikExcelFile(file);
+                      importDapodikStudents(parsed, false);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
             </div>
 
+            {/* 2. Kehadiran */}
             <div className="p-3.5 rounded-2xl bg-pastel-sky border border-[#D9E8F0] flex flex-col justify-between gap-2.5">
               <div>
-                <h5 className="text-xs font-extrabold text-navy-800">2. Template Kehadiran Bulanan</h5>
+                <h5 className="text-xs font-extrabold text-navy-800">2. Kehadiran Bulanan</h5>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   Sakit / Izin / Alpha 6 bulan ({activeClassId}).
                 </p>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                icon={Download}
-                onClick={() => {
-                  exportAbsensiTemplateXlsx({
-                    classId: activeClassId,
-                    students: activeStudents,
-                    absensiMap: currentPeriodStore.absensi,
-                    semester: data.academicPeriod?.semester || 'Ganjil',
-                  });
-                  addToast(`Template Kehadiran ${activeClassId} diunduh.`, 'success');
-                }}
-              >
-                Unduh Template Absensi
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={() => {
+                    exportAbsensiTemplateXlsx({
+                      classId: activeClassId,
+                      students: activeStudents,
+                      absensiMap: currentPeriodStore.absensi,
+                      semester: data.academicPeriod?.semester || 'Ganjil',
+                    });
+                    addToast(`Template Kehadiran ${activeClassId} diunduh.`, 'success');
+                  }}
+                >
+                  Template
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => absensiImportRef.current?.click()}
+                >
+                  Import
+                </Button>
+                <input
+                  ref={absensiImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const { updates, matchedCount } = await importAbsensiXlsx(file, {
+                        students: activeStudents,
+                        semester: data.academicPeriod?.semester || 'Ganjil',
+                      });
+                      if (!matchedCount) addToast('Tidak ada siswa cocok.', 'error');
+                      else bulkImportAbsensi(updates);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
             </div>
 
+            {/* 3. Profil */}
             <div className="p-3.5 rounded-2xl bg-pastel-seafoam border border-[#D6EAE5] flex flex-col justify-between gap-2.5">
               <div>
-                <h5 className="text-xs font-extrabold text-navy-800">3. Template Profil Lulusan</h5>
+                <h5 className="text-xs font-extrabold text-navy-800">3. Profil Lulusan</h5>
                 <p className="text-[11px] text-slate-600 mt-0.5">
                   Skor 1–4 tiap dimensi karakter ({activeClassId}).
                 </p>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                icon={Download}
-                onClick={() => {
-                  exportProfilTemplateXlsx({
-                    classId: activeClassId,
-                    students: activeStudents,
-                    profilRubrik: data.profilRubrik,
-                    profilNilaiMap: currentPeriodStore.profilNilai,
-                  });
-                  addToast(`Template Profil Lulusan ${activeClassId} diunduh.`, 'success');
-                }}
-              >
-                Unduh Template Profil
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={() => {
+                    exportProfilTemplateXlsx({
+                      classId: activeClassId,
+                      students: activeStudents,
+                      profilRubrik: data.profilRubrik,
+                      profilNilaiMap: currentPeriodStore.profilNilai,
+                    });
+                    addToast(`Template Profil Lulusan ${activeClassId} diunduh.`, 'success');
+                  }}
+                >
+                  Template
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => profilImportRef.current?.click()}
+                >
+                  Import
+                </Button>
+                <input
+                  ref={profilImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const { updates, matchedCount } = await importProfilXlsx(file, {
+                        students: activeStudents,
+                        profilRubrik: data.profilRubrik,
+                      });
+                      if (!matchedCount) addToast('Tidak ada siswa cocok.', 'error');
+                      else bulkImportProfil(updates);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
             </div>
 
+            {/* 4. Ekskul */}
             <div className="p-3.5 rounded-2xl bg-pastel-sand border border-[#EAE1CF] flex flex-col justify-between gap-2.5">
               <div>
-                <h5 className="text-xs font-extrabold text-navy-800">4. Template Ekstrakurikuler</h5>
+                <h5 className="text-xs font-extrabold text-navy-800">4. Ekstrakurikuler</h5>
                 <p className="text-[11px] text-slate-600 mt-0.5">
-                  Keaktifan &amp; nilai ekskul {data.ekskulList[0]?.nama || 'Ekskul'}.
+                  Keaktifan &amp; nilai ekskul {data.ekskulList[0]?.nama || '(Tambahkan dulu)'}.
                 </p>
               </div>
-              <Button
-                size="xs"
-                variant="outline"
-                icon={Download}
-                onClick={() => {
-                  const ek = data.ekskulList[0];
-                  if (!ek) return;
-                  exportEkskulTemplateXlsx({
-                    classId: activeClassId,
-                    students: activeStudents,
-                    ekskul: ek,
-                    ekskulDataMap: currentPeriodStore.ekskulData,
-                    subPeriode: activeSubPeriode,
-                  });
-                  addToast(`Template Ekskul ${ek.nama} diunduh.`, 'success');
-                }}
-              >
-                Unduh Template Ekskul
-              </Button>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  disabled={!data.ekskulList[0]}
+                  onClick={() => {
+                    const ek = data.ekskulList[0];
+                    if (!ek) return;
+                    exportEkskulTemplateXlsx({
+                      classId: activeClassId,
+                      students: activeStudents,
+                      ekskul: ek,
+                      ekskulDataMap: currentPeriodStore.ekskulData,
+                      subPeriode: activeSubPeriode,
+                    });
+                    addToast(`Template Ekskul ${ek.nama} diunduh.`, 'success');
+                  }}
+                >
+                  Template
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  disabled={!data.ekskulList[0]}
+                  onClick={() => ekskulImportRef.current?.click()}
+                >
+                  Import
+                </Button>
+                <input
+                  ref={ekskulImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    const ek = data.ekskulList[0];
+                    if (!file || !ek) return;
+                    try {
+                      const { updates, matchedCount } = await importEkskulXlsx(file, {
+                        students: activeStudents,
+                      });
+                      if (!matchedCount) addToast('Tidak ada siswa cocok.', 'error');
+                      else bulkImportEkskul(activeSubPeriode, ek.id, updates);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            {/* 5. Akun Guru & Orang Tua */}
+            <div className="p-3.5 rounded-2xl bg-[#EFF5FB] border border-[#D7E4F0] flex flex-col justify-between gap-2.5 sm:col-span-2 lg:col-span-2">
+              <div>
+                <h5 className="text-xs font-extrabold text-navy-800">
+                  5. Akun Pengguna (Guru, Kepala Sekolah &amp; Orang Tua)
+                </h5>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Template pembuatan username, email &amp; password masal beserta mapping kelas/mapel.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={async () => {
+                    await exportAccountTemplateXlsx({
+                      classes: data.classes,
+                      students: data.students,
+                      masterSubjects: data.masterSubjects,
+                      users: data.users,
+                    });
+                    addToast('Template Akun Pengguna (.xlsx) diunduh.', 'success');
+                  }}
+                >
+                  Template Akun
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => akunImportRef.current?.click()}
+                >
+                  Import Akun
+                </Button>
+                <input
+                  ref={akunImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const parsed = await importAccountsFromXlsx(file, { students: data.students });
+                      bulkImportAccounts(parsed);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
             </div>
           </div>
           <p className="text-[11px] text-slate-500 mt-3">
-            * Template <b>Nilai Mapel (Formatif/Sumatif TP, STS, SAS)</b> tersedia langsung di menu Nilai Mapel, sedangkan template <b>Butir Soal</b> tersedia langsung di laman <code>/anabut</code>.
+            * Template + Import <b>Nilai Mapel</b> tersedia di menu <i>Mapel, BAB/TP &amp; Nilai</i>, sedangkan template + import <b>Butir Soal</b> tersedia langsung di laman <code>/anabut</code>.
           </p>
         </CardContent>
       </Card>
+      )}
 
       {/* 2. Kenaikan Jenjang, Arsip & Siswa Pindahan Tahun Berikutnya */}
+      {(view === 'all' || view === 'promotion') && (
       <Card>
         <CardHeader className="flex-col sm:flex-row sm:items-center">
           <CardTitle
@@ -479,6 +683,7 @@ export function PromotionArchivePanel() {
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

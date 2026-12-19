@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { UserPlus, Edit3, Trash2, FileCheck2, Users, Eye, EyeOff, Download, UserCheck, UserX, KeyRound } from 'lucide-react';
+import { UserPlus, Edit3, Trash2, FileCheck2, Users, Eye, EyeOff, Download, Upload, UserCheck, UserX, KeyRound } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -9,6 +9,7 @@ import { PredikatBadge, Badge } from '../components/ui/Badge';
 import { PageTransition, EmptyState } from '../components/ui/PageTransition';
 import { formatScore } from '../utils/raporCalculations';
 import { exportSiswaTemplateXlsx } from '../utils/raporTemplatesHelper';
+import { parseDapodikExcelFile } from '../utils/dapodikImporter';
 
 const EMPTY_FORM = {
   nama: '',
@@ -36,9 +37,12 @@ export function StudentsPage({ onNavigate }) {
     deleteStudent,
     toggleStudentStatus,
     upsertParentAccountForStudent,
+    importDapodikStudents,
     setSelectedStudentId,
     addToast,
   } = useRapor();
+
+  const importSiswaRef = React.useRef(null);
 
   const [query, setQuery] = useState('');
   const [filterJK, setFilterJK] = useState('ALL');
@@ -176,6 +180,31 @@ export function StudentsPage({ onNavigate }) {
             >
               Template Siswa (.xlsx)
             </Button>
+            <Button
+              variant="soft"
+              size="sm"
+              icon={Upload}
+              onClick={() => importSiswaRef.current?.click()}
+            >
+              Import Siswa (.xlsx)
+            </Button>
+            <input
+              ref={importSiswaRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
+                  const parsed = await parseDapodikExcelFile(file);
+                  importDapodikStudents(parsed, false);
+                } catch (err) {
+                  addToast(err.message || 'Gagal membaca file Excel siswa.', 'error');
+                }
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
             <Button icon={UserPlus} onClick={openAdd} size="sm">
               Tambah Siswa
             </Button>
