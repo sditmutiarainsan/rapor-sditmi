@@ -5,6 +5,7 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useRef,
 } from 'react';
 import seedData from '../data/seedData.json';
 import {
@@ -17,6 +18,7 @@ import {
   pullDataFromSheets,
   pushDataToSheets,
   testGasConnection,
+  triggerGasSetupDatabase,
   archiveRaporPdfToDrive,
   requestPasswordResetEmail,
   verifyPasswordResetCode,
@@ -25,6 +27,7 @@ import {
 const STORAGE_KEY = 'sdit_mi_rapor_live_v1';
 const GAS_URL_KEY = 'sdit_mi_gas_webapp_url_v1';
 const GAS_SECRET_KEY = 'sdit_mi_gas_secret_v1';
+const AUTO_SAVE_KEY = 'sdit_mi_autosave_enabled_v1';
 const SESSION_KEY = 'sdit_mi_auth_session_v1';
 const ADMIN_PASS_KEY = 'sdit_mi_admin_passcode_v1';
 
@@ -188,6 +191,14 @@ export function RaporProvider({ children }) {
   // Orang tua viewing period override (can browse historical tahun akademik & semester)
   const [viewPeriodOverride, setViewPeriodOverride] = useState(null);
 
+  const [autoSaveEnabled, setAutoSaveEnabled] = useState(() => {
+    const saved = localStorage.getItem(AUTO_SAVE_KEY);
+    return saved === null ? true : saved === 'true';
+  });
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const skipDirtyRef = useRef(true);
+  const isPushingRef = useRef(false);
+  const autoSaveTimerRef = useRef({});
   const [syncStatus, setSyncStatus] = useState('local');
   const [lastSyncedAt, setLastSyncedAt] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -207,11 +218,20 @@ export function RaporProvider({ children }) {
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      if (skipDirtyRef.current) {
+        skipDirtyRef.current = false;
+      } else {
+        setHasUnsavedChanges(true);
+      }
     } catch (e) {
       console.error('Gagal menyimpan ke localStorage:', e);
       addToast('Penyimpanan browser penuh. Kompres gambar Kop/Logo atau simpan ke Google Sheets.', 'error');
     }
   }, [data, addToast]);
+
+  useEffect(() => {
+    localStorage.setItem(AUTO_SAVE_KEY, String(autoSaveEnabled));
+  }, [autoSaveEnabled]);
 
   useEffect(() => {
     localStorage.setItem(GAS_URL_KEY, gasUrl);
@@ -2356,7 +2376,9 @@ export function RaporProvider({ children }) {
   // --- Backup & Cloud Sync ---
   const resetToSeedData = useCallback(() => {
     const fresh = structuredClone(seedData);
+    skipDirtyRef.current = true;
     setData(fresh);
+    setHasUnsavedChanges(false);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
     addToast('Data direset ke database awal kosong siap live.', 'info');
   }, [addToast]);
@@ -2397,7 +2419,9 @@ export function RaporProvider({ children }) {
     try {
       const cloudData = await pullDataFromSheets(gasUrl, gasSecret);
       if (cloudData && Array.isArray(cloudData.students)) {
+        skipDirtyRef.current = true;
         setData(cloudData);
+        setHasUnsavedChanges(false);
         setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
         setSyncStatus('synced');
         addToast('Data berhasil ditarik dari Google Sheets.', 'success');
@@ -2410,18 +2434,81 @@ export function RaporProvider({ children }) {
     }
   }, [gasUrl, gasSecret, addToast]);
 
-  const syncPushToCloud = useCallback(async () => {
+  const syncPushToCloud = useCallback(
+    async (options) => {
+      const isSilent = Boolean(options && options.silent === true);
+      if (!gasUrl) {
+        if (!isSilent) addToast('URL Web App Apps Script belum dihubungkan di Pengaturan Cloud.', 'error');
+        return null;
+      }
+      if (isPushingRef.current) return null;
+      isPushingRef.current = true;
+      setSyncStatus('syncing');
+      try {
+        const res = await pushDataToSheets(gasUrl, data, gasSecret, { isAutoSave: isSilent });
+        setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
+        setSyncStatus('synced');
+        setHasUnsavedChanges(false);
+        if (!isSilent) {
+          addToast('Semua data & pengaturan berhasil disimpan ke Google Sheets!', 'success');
+        }
+        return res;
+      } catch (err) {
+        setSyncStatus('error');
+        if (!isSilent) addToast(err.message, 'error');
+        return null;
+      } finally {
+        isPushingRef.current = false;
+      }
+    },
+    [gasUrl, gasSecret, data, addToast]
+  );
+
+  const setupCloudDatabase = useCallback(async () => {
+    if (!gasUrl) {
+      addToast('Isi URL Web App Google Apps Script terlebih dahulu.', 'error');
+      return null;
+    }
+    if (isPushingRef.current) return null;
+    isPushingRef.current = true;
     setSyncStatus('syncing');
     try {
-      await pushDataToSheets(gasUrl, data, gasSecret);
+      const setupRes = await triggerGasSetupDatabase(gasUrl, gasSecret);
+      await pushDataToSheets(gasUrl, data, gasSecret, { isAutoSave: false });
       setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
       setSyncStatus('synced');
-      addToast('Semua data multi-kelas berhasil disimpan ke Google Sheets!', 'success');
+      setHasUnsavedChanges(false);
+      addToast(
+        'Database Sheets (8 tab), folder Google Drive, dan seluruh pengaturan sekolah berhasil dibuat & disinkronkan!',
+        'success'
+      );
+      return setupRes;
     } catch (err) {
       setSyncStatus('error');
       addToast(err.message, 'error');
+      throw err;
+    } finally {
+      isPushingRef.current = false;
     }
   }, [gasUrl, gasSecret, data, addToast]);
+
+  // Simpan referensi state terbaru agar timer interval 30 detik tidak ter-reset saat user mengetik
+  autoSaveTimerRef.current = {
+    gasUrl,
+    autoSaveEnabled,
+    hasUnsavedChanges,
+    syncPushToCloud,
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const cur = autoSaveTimerRef.current;
+      if (cur.gasUrl && cur.autoSaveEnabled && cur.hasUnsavedChanges && !isPushingRef.current) {
+        cur.syncPushToCloud({ silent: true });
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const saveRaporToDrive = useCallback(
     async ({ fileName, htmlContent, studentName, nis, periode }) => {
@@ -2563,9 +2650,13 @@ export function RaporProvider({ children }) {
     resetToSeedData,
     importFullData,
     testCloudConnection,
+    setupCloudDatabase,
     syncPullFromCloud,
     syncPushToCloud,
     saveRaporToDrive,
+    autoSaveEnabled,
+    setAutoSaveEnabled,
+    hasUnsavedChanges,
   };
 
   return <RaporContext.Provider value={value}>{children}</RaporContext.Provider>;

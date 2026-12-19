@@ -30,7 +30,24 @@ export async function pullDataFromSheets(webAppUrl, apiSecret = '') {
   return json.data;
 }
 
-export async function pushDataToSheets(webAppUrl, appData, apiSecret = '') {
+export async function triggerGasSetupDatabase(webAppUrl, apiSecret = '') {
+  if (!webAppUrl) throw new Error('URL Web App Google Apps Script belum diisi.');
+  const res = await fetch(webAppUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      action: 'setupDatabase',
+      secret: apiSecret || undefined,
+      timestamp: new Date().toISOString(),
+    }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal menjalankan setup database Sheets & Drive.`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'Gagal menjalankan setup database Sheets & Drive.');
+  return json;
+}
+
+export async function pushDataToSheets(webAppUrl, appData, apiSecret = '', { isAutoSave = false } = {}) {
   if (!webAppUrl) throw new Error('URL Web App Google Apps Script belum diisi.');
   const res = await fetch(webAppUrl, {
     method: 'POST',
@@ -38,6 +55,7 @@ export async function pushDataToSheets(webAppUrl, appData, apiSecret = '') {
     body: JSON.stringify({
       action: 'saveAllData',
       secret: apiSecret || undefined,
+      isAutoSave: Boolean(isAutoSave),
       payload: appData,
       timestamp: new Date().toISOString(),
     }),

@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import JSZip from 'jszip';
 import {
   Settings,
   School,
@@ -21,6 +22,10 @@ import {
   ExternalLink,
   Images,
   Trash2,
+  Save,
+  Database,
+  CheckCircle2,
+  Archive,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -30,7 +35,21 @@ import { Badge } from '../components/ui/Badge';
 import { PageTransition } from '../components/ui/PageTransition';
 import { GovernanceLocksPanel } from '../components/rapor/GovernanceLocksPanel';
 import { DEFAULT_THEME_COLORS, THEME_PRESETS } from '../utils/themeColors';
-import gasScriptSource from '../../apps-script/Code.gs?raw';
+import gasCodeSource from '../../apps-script/Code.gs?raw';
+import gasConfigSource from '../../apps-script/01_Config.gs?raw';
+import gasSetupSource from '../../apps-script/02_Setup.gs?raw';
+import gasSheetsSource from '../../apps-script/03_SheetsSync.gs?raw';
+import gasDriveSource from '../../apps-script/04_DriveService.gs?raw';
+import gasMailSource from '../../apps-script/05_MailService.gs?raw';
+
+const GAS_SCRIPT_FILES = [
+  { name: 'Code.gs', label: 'Code.gs (Router)', content: gasCodeSource },
+  { name: '01_Config.gs', label: '01_Config.gs (Konfigurasi)', content: gasConfigSource },
+  { name: '02_Setup.gs', label: '02_Setup.gs (Auto Setup)', content: gasSetupSource },
+  { name: '03_SheetsSync.gs', label: '03_SheetsSync.gs (Sheets & Settings)', content: gasSheetsSource },
+  { name: '04_DriveService.gs', label: '04_DriveService.gs (Drive Arsip)', content: gasDriveSource },
+  { name: '05_MailService.gs', label: '05_MailService.gs (Reset Password)', content: gasMailSource },
+];
 
 export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate }) {
   const {
@@ -49,13 +68,18 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
     updatePredikatRules,
     updateGovernanceLocks,
     testCloudConnection,
+    setupCloudDatabase,
     syncPullFromCloud,
     syncPushToCloud,
+    autoSaveEnabled,
+    setAutoSaveEnabled,
+    hasUnsavedChanges,
     resetToSeedData,
     importFullData,
     addToast,
   } = useRapor();
 
+  const [selectedGasFile, setSelectedGasFile] = useState('Code.gs');
   const [copied, setCopied] = useState(false);
   const [driveUrlInfo, setDriveUrlInfo] = useState('');
   const [resetModal, setResetModal] = useState(false);
@@ -149,22 +173,44 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
     e.target.value = '';
   };
 
+  const currentGasFileObj =
+    GAS_SCRIPT_FILES.find((f) => f.name === selectedGasFile) || GAS_SCRIPT_FILES[0];
+
   const handleCopyFullGasCode = () => {
-    navigator.clipboard?.writeText(gasScriptSource);
+    navigator.clipboard?.writeText(currentGasFileObj.content);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
-    addToast('Seluruh kode apps-script/Code.gs disalin. Tinggal tempel di Google Apps Script!', 'success');
+    addToast(`Kode ${currentGasFileObj.name} disalin ke clipboard!`, 'success');
   };
 
   const handleDownloadGasFile = () => {
-    const blob = new Blob([gasScriptSource], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([currentGasFileObj.content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Code.gs';
+    a.download = currentGasFileObj.name;
     a.click();
     URL.revokeObjectURL(url);
-    addToast('File Code.gs diunduh.', 'success');
+    addToast(`File ${currentGasFileObj.name} berhasil diunduh.`, 'success');
+  };
+
+  const handleDownloadAllGasZip = async () => {
+    try {
+      const zip = new JSZip();
+      GAS_SCRIPT_FILES.forEach((f) => {
+        zip.file(f.name, f.content);
+      });
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'apps-script-erapor-sditmi.zip';
+      a.click();
+      URL.revokeObjectURL(url);
+      addToast('Paket lengkap 6 file Google Apps Script (.zip) berhasil diunduh!', 'success');
+    } catch {
+      addToast('Gagal membuat arsip ZIP file Apps Script.', 'error');
+    }
   };
 
   const activeSection = ['pengaturan_tampilan', 'pengaturan_penilaian', 'pengaturan_cloud'].includes(sectionTab)
@@ -422,6 +468,48 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
               />
             </div>
 
+            {/* Auto-Save 30 Detik + Status Sinkronisasi */}
+            <div className="p-3.5 rounded-2xl bg-[#F4F8F4] border border-[#DCE5D9] flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-extrabold text-navy-800 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4 text-primary-600" />
+                  Simpan Otomatis ke Google Sheets Setiap 30 Detik
+                </p>
+                <p className="text-[11px] text-slate-600">
+                  Seluruh pengaturan admin (tema 3 warna, landing page, logo/kop, kunci tata kelola) dan nilai otomatis tersimpan berkala setiap 30 detik jika ada perubahan.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {gasUrl && (
+                  <Badge variant={hasUnsavedChanges ? 'amber' : 'emerald'}>
+                    {hasUnsavedChanges ? 'Ada Perubahan Baru' : 'Sudah Tersimpan'}
+                  </Badge>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAutoSaveEnabled((prev) => {
+                      const next = !prev;
+                      addToast(
+                        next
+                          ? 'Auto-save otomatis per 30 detik diaktifkan.'
+                          : 'Auto-save 30 detik dinonaktifkan. Gunakan tombol Simpan Manual.',
+                        'info'
+                      );
+                      return next;
+                    });
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                    autoSaveEnabled
+                      ? 'bg-[#A1E635] text-[#0E2417] border-[#8AD124]'
+                      : 'bg-white text-slate-600 border-slate-300'
+                  }`}
+                >
+                  {autoSaveEnabled ? 'Auto-Save 30s: AKTIF' : 'Auto-Save 30s: MATI'}
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
@@ -442,6 +530,22 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
               <Button
                 size="sm"
                 variant="soft"
+                icon={Database}
+                disabled={!gasUrl || syncStatus === 'syncing'}
+                onClick={async () => {
+                  try {
+                    const res = await setupCloudDatabase();
+                    if (res?.drive?.rootUrl) setDriveUrlInfo(res.drive.rootUrl);
+                  } catch {
+                    // handled
+                  }
+                }}
+              >
+                Setup Database &amp; Drive Otomatis
+              </Button>
+              <Button
+                size="sm"
+                variant="soft"
                 icon={DownloadCloud}
                 disabled={!gasUrl || syncStatus === 'syncing'}
                 onClick={syncPullFromCloud}
@@ -451,11 +555,11 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
               <Button
                 size="sm"
                 variant="primary"
-                icon={UploadCloud}
+                icon={Save}
                 disabled={!gasUrl || syncStatus === 'syncing'}
                 onClick={syncPushToCloud}
               >
-                Simpan ke Sheets
+                {hasUnsavedChanges ? 'Simpan Manual Sekarang*' : 'Simpan Manual Sekarang'}
               </Button>
               {driveUrlInfo && (
                 <a
@@ -469,26 +573,58 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
               )}
             </div>
 
-            <div className="p-4 rounded-2xl bg-[#F8FBFE] border border-[#E2ECF5] space-y-2.5 text-xs text-slate-600">
+            <div className="p-4 rounded-2xl bg-[#F8FBFE] border border-[#E2ECF5] space-y-3 text-xs text-slate-600">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-bold text-navy-800 flex items-center gap-1.5">
                   <Code2 className="w-4 h-4 text-primary-600" />
-                  Setup Backend Google Apps Script (Sheets + Drive):
+                  Paket Lengkap Google Apps Script (6 File .gs Modular Siap Pakai):
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button size="xs" variant="primary" icon={Archive} onClick={handleDownloadAllGasZip}>
+                    Unduh Semua 6 File .gs (.zip)
+                  </Button>
                   <Button size="xs" variant="soft" icon={copied ? Check : Copy} onClick={handleCopyFullGasCode}>
-                    {copied ? 'Kode Tersalin!' : 'Salin Kode Code.gs'}
+                    {copied ? 'Tersalin!' : `Salin ${currentGasFileObj.name}`}
                   </Button>
                   <Button size="xs" variant="outline" icon={Download} onClick={handleDownloadGasFile}>
-                    Unduh Code.gs
+                    Unduh {currentGasFileObj.name}
                   </Button>
                 </div>
               </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {GAS_SCRIPT_FILES.map((fileObj) => (
+                  <button
+                    key={fileObj.name}
+                    type="button"
+                    onClick={() => {
+                      setSelectedGasFile(fileObj.name);
+                      setCopied(false);
+                    }}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border transition-colors ${
+                      selectedGasFile === fileObj.name
+                        ? 'bg-[#12372A] text-white border-[#12372A]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {fileObj.label}
+                  </button>
+                ))}
+              </div>
+
               <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-                <li>Buat Google Spreadsheet baru → buka menu <b>Extensions → Apps Script</b>.</li>
-                <li>Klik <b>Salin Kode Code.gs</b> di atas lalu tempel seluruh isinya menggantikan isi editor, kemudian klik <b>Save</b>.</li>
-                <li><i>(Opsional Live Aman)</i> Buka <b>Project Settings → Script Properties</b>, tambah properti <code className="px-1 bg-white rounded border">ERAPOR_API_SECRET</code> lalu samakan dengan kolom API Secret di atas.</li>
-                <li>Klik <b>Deploy → New deployment → Web app</b> (Execute as: <b>Me</b>, Who has access: <b>Anyone</b>), beri izin akses Sheets &amp; Drive, lalu tempel Web App URL di atas dan klik <b>Tes Koneksi</b> &amp; <b>Simpan ke Sheets</b>.</li>
+                <li>
+                  Buat Google Spreadsheet baru → buka <b>Extensions → Apps Script</b>. Tambahkan file baru (+) sehingga ada 6 file persis seperti daftar di atas: <code className="px-1 bg-white rounded border">Code.gs</code>, <code className="px-1 bg-white rounded border">01_Config.gs</code>, <code className="px-1 bg-white rounded border">02_Setup.gs</code>, <code className="px-1 bg-white rounded border">03_SheetsSync.gs</code>, <code className="px-1 bg-white rounded border">04_DriveService.gs</code>, dan <code className="px-1 bg-white rounded border">05_MailService.gs</code> (bisa unduh sekaligus via tombol <b>Unduh Semua 6 File .gs (.zip)</b>).
+                </li>
+                <li>
+                  Pilih fungsi <code className="px-1 bg-white rounded border">setupDatabase</code> di toolbar editor Apps Script lalu klik <b>Run</b> (atau jalankan langsung setelah deploy via tombol <b>Setup Database &amp; Drive Otomatis</b> di atas) — otomatis membuat 8 sheet termasuk <code className="px-1 bg-white rounded border">PENGATURAN_SEKOLAH</code>, <code className="px-1 bg-white rounded border">DATA_SISWA</code>, <code className="px-1 bg-white rounded border">REKAP_NILAI</code>, <code className="px-1 bg-white rounded border">REKAP_ABSENSI</code>, <code className="px-1 bg-white rounded border">REKAP_ANABUT</code>, serta folder Google Drive (<code className="px-1 bg-white rounded border">01_Rapor_PDF</code>, <code className="px-1 bg-white rounded border">02_Arsip_ZIP_Penilaian</code>, <code className="px-1 bg-white rounded border">03_Asset_Sekolah</code>).
+                </li>
+                <li>
+                  <i>(Opsional Live Aman)</i> Buka <b>Project Settings → Script Properties</b>, tambah <code className="px-1 bg-white rounded border">ERAPOR_API_SECRET</code> agar cocok dengan kolom API Secret di atas.
+                </li>
+                <li>
+                  Klik <b>Deploy → New deployment → Web app</b> (Execute as: <b>Me</b>, Who has access: <b>Anyone</b>) → tempel URL Web App di atas → klik <b>Setup Database &amp; Drive Otomatis</b>. Semua settingan di menu Admin (tema 3 warna, landing page, logo/kop, tata kelola, data kelas/siswa) langsung tersinkronisasi dan selanjutnya otomatis tersimpan setiap <b>30 detik</b>!
+                </li>
               </ol>
             </div>
           </CardContent>

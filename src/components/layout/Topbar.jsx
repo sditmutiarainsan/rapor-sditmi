@@ -5,6 +5,8 @@ import {
   CloudOff,
   RefreshCw,
   UploadCloud,
+  Save,
+  CheckCircle2,
   ShieldAlert,
   LogOut,
   ArrowLeftRight,
@@ -34,6 +36,9 @@ export function Topbar({
     gasUrl,
     syncStatus,
     syncPushToCloud,
+    autoSaveEnabled,
+    hasUnsavedChanges,
+    lastSyncedAt,
   } = useRapor();
 
   const currentNav = ALL_NAV_ITEMS.find((n) => n.id === activeTab) || ALL_NAV_ITEMS[0];
@@ -140,36 +145,79 @@ export function Topbar({
               </button>
             )}
 
-            {activeUser?.role === 'superadmin' &&
+            {!isParent &&
               (gasUrl ? (
-                <button
-                  type="button"
-                  onClick={syncPushToCloud}
-                  disabled={syncStatus === 'syncing'}
-                  title="Simpan ke Google Sheets"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#EEF6F0] text-forest-800 border border-[#CDE2D3] hover:bg-[#DCEADF]"
-                >
-                  {syncStatus === 'syncing' ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <UploadCloud className="w-3.5 h-3.5" />
-                  )}
-                  <span className="hidden md:inline">Sync Sheets</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    title={
+                      syncStatus === 'syncing'
+                        ? 'Menyimpan ke Google Sheets...'
+                        : hasUnsavedChanges
+                          ? autoSaveEnabled
+                            ? 'Ada perubahan baru — Auto-save aktif setiap 30 detik atau klik Simpan.'
+                            : 'Ada perubahan belum disimpan ke Google Sheets.'
+                          : `Tersimpan di Google Sheets${lastSyncedAt ? ` (${lastSyncedAt})` : ''}`
+                    }
+                    className={`hidden xl:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border ${
+                      syncStatus === 'error'
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : hasUnsavedChanges
+                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                          : 'bg-[#EEF6F0] text-forest-800 border-[#CDE2D3]'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' ? (
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-3 h-3" />
+                    )}
+                    <span>
+                      {syncStatus === 'syncing'
+                        ? 'Menyimpan...'
+                        : hasUnsavedChanges
+                          ? autoSaveEnabled
+                            ? 'Auto-save 30s'
+                            : 'Belum disimpan'
+                          : `Tersimpan${lastSyncedAt ? ` ${lastSyncedAt}` : ''}`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={syncPushToCloud}
+                    disabled={syncStatus === 'syncing'}
+                    title="Simpan Manual ke Google Sheets Sekarang"
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      hasUnsavedChanges
+                        ? 'bg-[#A1E635] text-[#0E2417] border-[#8AD124] hover:bg-[#95DC28]'
+                        : 'bg-[#EEF6F0] text-forest-800 border-[#CDE2D3] hover:bg-[#DCEADF]'
+                    }`}
+                  >
+                    {syncStatus === 'syncing' ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Save className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden md:inline">
+                      {hasUnsavedChanges ? 'Simpan*' : 'Simpan'}
+                    </span>
+                  </button>
+                </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={onOpenCloudSettings}
-                  title="Hubungkan Google Sheets"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#F4F7F3] text-slate-600 border border-[#DCE5D9] hover:bg-[#EAEFE8]"
-                >
-                  {syncStatus === 'synced' ? (
-                    <Cloud className="w-3.5 h-3.5 text-primary-600" />
-                  ) : (
-                    <CloudOff className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                  <span className="hidden md:inline">Lokal</span>
-                </button>
+                activeUser?.role === 'superadmin' && (
+                  <button
+                    type="button"
+                    onClick={onOpenCloudSettings}
+                    title="Hubungkan Google Sheets"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#F4F7F3] text-slate-600 border border-[#DCE5D9] hover:bg-[#EAEFE8]"
+                  >
+                    {syncStatus === 'synced' ? (
+                      <Cloud className="w-3.5 h-3.5 text-primary-600" />
+                    ) : (
+                      <CloudOff className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                    <span className="hidden md:inline">Lokal</span>
+                  </button>
+                )
               ))}
 
             {/* Clean User Badge Matching Modern Rounded Topbar */}
