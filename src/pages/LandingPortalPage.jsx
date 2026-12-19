@@ -1,595 +1,711 @@
 import React, { useState } from 'react';
 import {
-  Home,
-  Sparkles,
-  ShieldCheck,
-  Images,
-  Workflow,
-  LogIn,
   ArrowRight,
-  CalendarDays,
   BookOpenCheck,
-  FlaskConical,
-  BarChart3,
+  Sparkles,
+  Users,
   QrCode,
-  FolderArchive,
-  CheckCircle2,
+  ShieldCheck,
+  GraduationCap,
+  HeartHandshake,
+  Lightbulb,
+  Globe,
+  Phone,
+  Mail,
   MapPin,
   Menu,
   X,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Lock,
-  GraduationCap,
+  Images,
+  CheckCircle2,
+  CalendarDays,
+  Send,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { UserLoginModal } from '../components/auth/UserLoginModal';
 
-const LANDING_NAV = [
-  { id: 'beranda', label: 'Beranda', icon: Home },
-  { id: 'solusi', label: 'Fitur Utama', icon: Sparkles },
-  { id: 'komitmen', label: 'Komitmen & Data', icon: ShieldCheck },
-  { id: 'galeri', label: 'Galeri Sekolah', icon: Images },
-  { id: 'alur', label: 'Alur E-Rapor', icon: Workflow },
+const NAV_LINKS = [
+  { id: 'beranda', label: 'Beranda' },
+  { id: 'tentang', label: 'Visi & Karakter' },
+  { id: 'program', label: 'Program & Galeri' },
+  { id: 'kontak', label: 'Kontak Sekolah' },
 ];
 
 export function LandingPortalPage() {
-  const { data, schoolMonitoring, navigateRoute } = useRapor();
-  const { school, academicPeriod, classes, students, masterSubjects } = data;
+  const { data } = useRapor();
+  const { school, academicPeriod } = data;
   const landing = school?.landingSettings || {};
 
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [activeNav, setActiveNav] = useState('beranda');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [quickId, setQuickId] = useState('');
+  const [prefillId, setPrefillId] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const avgSchoolProgress = schoolMonitoring.length
-    ? Math.round(
-        schoolMonitoring.reduce((acc, m) => acc + m.overallPct, 0) / schoolMonitoring.length
-      )
-    : 0;
+  const phoneText = landing.phone || '0878-8962-1110';
+  const emailText = landing.email || 'sditmutiarainsan@gmail.com';
+  const addressText =
+    school?.alamat ||
+    'Perum Villa Mutiara Blok L33 No. 11, Wanasari, Kec. Cibitung, Kab. Bekasi';
 
-  const activeStudentsCount = students.filter((s) => s.status !== 'nonaktif').length;
-  const galleryItems = Array.isArray(landing.gallery) && landing.gallery.length
-    ? landing.gallery
-    : [
-        { title: 'Lingkungan Belajar Nyaman', subtitle: 'Kegiatan Akademik', imageUrl: '' },
-        { title: 'Evaluasi Terukur', subtitle: 'Kurikulum Merdeka', imageUrl: '' },
-        { title: 'Pembiasaan Karakter', subtitle: 'Profil Lulusan', imageUrl: '' },
-        { title: 'Kolaborasi Sekolah & Ortu', subtitle: 'Rapor Digital', imageUrl: '' },
-      ];
+  const galleryItems =
+    Array.isArray(landing.gallery) && landing.gallery.length
+      ? landing.gallery
+      : [
+          { title: 'Pembinaan Generasi Qurani', subtitle: 'Religius & Santun', imageUrl: '' },
+          { title: 'Pembelajaran Kurikulum Merdeka', subtitle: 'Bernalar Kritis & Kreatif', imageUrl: '' },
+          { title: 'Pembiasaan Karakter SMART', subtitle: 'Mandiri & Amanah', imageUrl: '' },
+          { title: 'Sinergi Sekolah & Orang Tua', subtitle: 'Terampil & Global', imageUrl: '' },
+        ];
 
-  const scrollToSection = (secId) => {
-    setActiveNav(secId);
+  const scrollTo = (secId) => {
     setMobileMenuOpen(false);
     const el = document.getElementById(`landing-${secId}`);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const renderLandingSidebarInner = (isMobile = false) => (
+  const openLoginWith = (preset = '') => {
+    setPrefillId(preset);
+    setLoginOpen(true);
+  };
+
+  return (
     <div
-      style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-      className="flex flex-col h-full rounded-2xl overflow-hidden shadow-soft"
+      style={{ backgroundColor: 'var(--theme-canvas)' }}
+      className="min-h-screen flex flex-col text-[#111C18]"
     >
-      <div className={`px-4 py-4 border-b border-white/10 flex items-center ${sidebarCollapsed && !isMobile ? 'justify-center' : 'justify-between gap-2'}`}>
-        {(!sidebarCollapsed || isMobile) ? (
+      {/* 1. Top Info Bar */}
+      <div className="bg-white border-b border-[#DCE5D9] text-[11px] text-slate-600">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold">
+            <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--theme-sidebar)' }} />
+            <span>
+              Selamat Datang di E-Rapor {school.nama} —{' '}
+              <b>Sekolahnya Bintang Anak Muslim</b>
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-4 font-semibold">
+            <span className="hidden sm:inline-flex items-center gap-1">
+              <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
+              TA {academicPeriod.tahunAkademik} • Smt {academicPeriod.semester}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Phone className="w-3.5 h-3.5 text-slate-400" />
+              {phoneText}
+            </span>
+            <span className="hidden md:inline-flex items-center gap-1">
+              <Mail className="w-3.5 h-3.5 text-slate-400" />
+              {emailText}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Main Header Navbar (Horizontal Navigation, No Sidebar) */}
+      <header className="sticky top-0 z-30 bg-white border-b border-[#DCE5D9] shadow-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              style={{ backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }}
+              style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-accent)' }}
               className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shrink-0"
             >
               {school.logoUrl ? (
-                <img src={school.logoUrl} alt="Logo" className="w-7 h-7 object-contain" />
+                <img src={school.logoUrl} alt="Logo Sekolah" className="w-7 h-7 object-contain" />
               ) : (
                 <GraduationCap className="w-5 h-5" />
               )}
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-extrabold text-white truncate">{school.nama}</p>
-              <p className="text-[11px] text-white/65 truncate">Portal E-Rapor</p>
+              <h1 className="text-sm sm:text-base font-extrabold text-navy-800 truncate leading-tight">
+                {school.nama}
+              </h1>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                Portal E-Rapor Digital
+              </p>
             </div>
           </div>
-        ) : (
-          <div
-            style={{ backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }}
-            className="w-9 h-9 rounded-full flex items-center justify-center overflow-hidden"
-          >
-            {school.logoUrl ? (
-              <img src={school.logoUrl} alt="Logo" className="w-6 h-6 object-contain" />
-            ) : (
-              <GraduationCap className="w-4 h-4" />
-            )}
-          </div>
-        )}
 
-        {isMobile && (
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen(false)}
-            className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+          <nav className="hidden md:flex items-center gap-7 text-xs sm:text-sm font-bold text-slate-700">
+            {NAV_LINKS.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => scrollTo(n.id)}
+                className="hover:text-navy-800 transition-colors"
+              >
+                {n.label}
+              </button>
+            ))}
+          </nav>
 
-      <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto">
-        {(!sidebarCollapsed || isMobile) && (
-          <p className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-widest text-white/50">
-            Navigasi Portal
-          </p>
-        )}
-        {LANDING_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = activeNav === item.id;
-          return (
+          <div className="flex items-center gap-2 shrink-0">
             <button
-              key={item.id}
               type="button"
-              onClick={() => scrollToSection(item.id)}
-              title={sidebarCollapsed && !isMobile ? item.label : undefined}
-              style={
-                active
-                  ? { backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }
-                  : undefined
-              }
-              className={`w-full flex items-center ${
-                sidebarCollapsed && !isMobile ? 'justify-center px-2 py-2.5' : 'gap-3 px-3.5 py-2.5 text-xs sm:text-sm'
-              } rounded-xl transition-all text-left ${
-                active ? 'font-extrabold shadow-sm' : 'font-semibold text-white/75 hover:text-white hover:bg-white/10'
-              }`}
+              onClick={() => openLoginWith('')}
+              style={{
+                backgroundColor: 'var(--theme-sidebar)',
+                color: 'var(--theme-sidebar-fg)',
+              }}
+              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-sm hover:opacity-95 transition-opacity"
             >
-              <Icon className="w-4 h-4 shrink-0" />
-              {(!sidebarCollapsed || isMobile) && <span className="truncate">{item.label}</span>}
+              <span>Masuk Portal</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
-          );
-        })}
-
-        <div className="pt-3 border-t border-white/10 space-y-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setLoginModalOpen(true);
-            }}
-            style={{ backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }}
-            className={`w-full flex items-center ${
-              sidebarCollapsed && !isMobile ? 'justify-center px-2 py-2.5' : 'justify-center gap-2 px-3.5 py-2.5 text-xs'
-            } rounded-xl font-extrabold shadow-sm hover:brightness-95 transition-all`}
-          >
-            <LogIn className="w-4 h-4 shrink-0" />
-            {(!sidebarCollapsed || isMobile) && <span>Masuk / Login Akun</span>}
-          </button>
-        </div>
-      </nav>
-
-      <div className="p-3 border-t border-white/10 space-y-1.5">
-        {!isMobile && (
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((c) => !c)}
-            className="hidden lg:flex w-full items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-white/10 text-white/80 hover:text-white hover:bg-white/15"
-          >
-            {sidebarCollapsed ? <PanelLeftOpen className="w-3.5 h-3.5" /> : <PanelLeftClose className="w-3.5 h-3.5" />}
-            {!sidebarCollapsed && <span>Tutup Sidebar</span>}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => navigateRoute('/admin')}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold bg-white/10 text-white/85 hover:bg-white/15"
-        >
-          <Lock className="w-3.5 h-3.5 shrink-0" />
-          {(!sidebarCollapsed || isMobile) && <span>Admin (/admin)</span>}
-        </button>
-      </div>
-    </div>
-  );
-
-  return (
-    <div
-      style={{ backgroundColor: 'var(--theme-canvas)' }}
-      className="min-h-screen flex text-[#111C18]"
-    >
-      {/* Dedicated Desktop Landing Sidebar */}
-      <aside
-        className={`hidden lg:block shrink-0 sticky top-0 h-screen p-3 pr-0 transition-all duration-200 ${
-          sidebarCollapsed ? 'w-[84px]' : 'w-[252px]'
-        }`}
-      >
-        {renderLandingSidebarInner(false)}
-      </aside>
-
-      {/* Mobile Drawer Sidebar */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div
-            onClick={() => setMobileMenuOpen(false)}
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-          />
-          <aside className="fixed inset-y-0 left-0 w-72 max-w-[85vw] p-3">
-            {renderLandingSidebarInner(true)}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Scrollable Landing Canvas */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar */}
-        <header className="sticky top-0 z-30 pt-3 px-4 sm:px-6">
-          <div className="max-w-6xl mx-auto rounded-2xl bg-white border border-[#DCE5D9] px-4 sm:px-6 py-3 shadow-card flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 rounded-xl border border-[#DCE5D9] text-navy-800"
-                aria-label="Buka Menu Landing"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <img
-                  src={school.logoUrl || '/logo-sekolah.png'}
-                  alt="Logo"
-                  className="w-8 h-8 object-contain shrink-0"
-                />
-                <div className="min-w-0">
-                  <h1 className="text-sm font-extrabold text-navy-800 truncate">{school.nama}</h1>
-                  <p className="text-[11px] font-semibold text-slate-500 truncate">
-                    Sistem E-Rapor Digital
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="hidden md:flex items-center gap-5 text-xs font-bold text-slate-600">
-              {LANDING_NAV.map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => scrollToSection(n.id)}
-                  className={`hover:text-navy-800 transition-colors ${
-                    activeNav === n.id ? 'text-navy-800 underline underline-offset-4' : ''
-                  }`}
-                >
-                  {n.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F4F7F3] border border-[#DCE5D9] text-[11px] font-bold text-navy-800">
-                <CalendarDays className="w-3.5 h-3.5" />
-                TA {academicPeriod.tahunAkademik} • {academicPeriod.semester}
-              </span>
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(true)}
-                style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95 transition-opacity"
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span>Masuk Akun</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-10">
-          {/* 1. Hero Section (Image 1 Solid Botanical Split Banner) */}
-          <section
-            id="landing-beranda"
-            className="rounded-2xl overflow-hidden bg-white border border-[#DCE5D9] shadow-soft grid grid-cols-1 lg:grid-cols-12"
-          >
-            <div
-              style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-              className="lg:col-span-6 p-7 sm:p-10 flex flex-col justify-center space-y-5"
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              className="md:hidden p-2 rounded-xl border border-[#DCE5D9] text-navy-800"
+              aria-label="Menu"
             >
-              <span className="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-extrabold uppercase tracking-wider text-white/90">
-                <Sparkles className="w-3.5 h-3.5" />
-                {landing.badgeText || 'PORTAL AKADEMIK KURIKULUM MERDEKA'}
-              </span>
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
+          </div>
+        </div>
 
-              <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-extrabold leading-[1.12] tracking-tight text-white">
-                {landing.heroTitleTop || 'Bangun Masa Depan.'}{' '}
-                <span style={{ color: 'var(--theme-accent)' }} className="block mt-1">
-                  {landing.heroTitleAccent || 'Rapor Digital Bermutu.'}
+        {/* Mobile Dropdown Navigation */}
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-white border-t border-[#DCE5D9] px-4 py-3 space-y-2">
+            {NAV_LINKS.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                onClick={() => scrollTo(n.id)}
+                className="block w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-navy-800 hover:bg-[#EFF4EE]"
+              >
+                {n.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <main className="flex-1">
+        {/* 3. Hero Section Matching GreenRoots Organic Split Banner */}
+        <section id="landing-beranda" className="relative overflow-hidden bg-white border-b border-[#DCE5D9]">
+          <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center">
+            {/* Left Copy Column */}
+            <div className="lg:col-span-6 px-4 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-5 z-10">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-primary-700">
+                {landing.badgeText || 'Sekolahnya Bintang Anak Muslim • Yayasan Nuurut Tauhid'}
+              </p>
+
+              <h2 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold text-navy-800 leading-[1.12] tracking-tight">
+                {landing.heroTitleTop || 'Membina Generasi Insan Kamil'}
+                <span
+                  style={{ color: 'var(--theme-sidebar)' }}
+                  className="block mt-1 italic font-extrabold"
+                >
+                  {landing.heroTitleAccent || 'Santun & Berdaya Saing'}
                 </span>
               </h2>
 
-              <p className="text-xs sm:text-sm text-white/80 leading-relaxed max-w-lg">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-lg">
                 {landing.heroDesc ||
-                  'Platform penilaian terintegrasi untuk Kepala Sekolah, Wali Kelas, Guru Mapel, dan Orang Tua Siswa dengan analisis butir soal serta arsip PDF.'}
+                  'Terwujudnya generasi yang bernalar kritis, kreatif, mandiri, dan berwawasan global dengan karakter SMART (Santun, Mandiri, Amanah, Religius, Terampil) serta penilaian Kurikulum Merdeka terpadu.'}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
-                  onClick={() => setLoginModalOpen(true)}
+                  onClick={() => openLoginWith('')}
                   style={{
                     backgroundColor: 'var(--theme-accent)',
                     color: 'var(--theme-accent-fg)',
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-95 transition-all"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-95 transition-all"
                 >
-                  <span>Masuk Akun Portal</span>
+                  <span>Masuk Akun Guru &amp; Ortu</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => scrollToSection('alur')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-white/10 text-white border border-white/20 hover:bg-white/15 transition-colors"
+                  onClick={() => scrollTo('tentang')}
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-bold bg-white text-navy-800 border border-[#C8D5C3] hover:bg-[#F5F9F4] transition-colors"
                 >
-                  Lihat Alur Kerja
+                  <span>Profil Sekolah</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="lg:col-span-6 relative min-h-[260px] sm:min-h-[340px] bg-[#E3EBE1] flex items-center justify-center overflow-hidden">
+            {/* Right Photo Column with Organic Curved Edge */}
+            <div className="lg:col-span-6 relative min-h-[280px] sm:min-h-[380px] lg:min-h-[430px] flex items-center justify-center overflow-hidden bg-[#E5EDE3]">
+              {/* Curved Separator Strip */}
+              <svg
+                viewBox="0 0 100 400"
+                preserveAspectRatio="none"
+                className="hidden lg:block absolute left-0 top-0 bottom-0 h-full w-16 z-10 pointer-events-none"
+              >
+                <path d="M0,0 L42,0 C12,130 12,270 42,400 L0,400 Z" fill="#FFFFFF" />
+                <path
+                  d="M42,0 C12,130 12,270 42,400"
+                  fill="none"
+                  stroke="var(--theme-accent)"
+                  strokeWidth="8"
+                />
+              </svg>
+
               {landing.heroImageUrl ? (
                 <img
                   src={landing.heroImageUrl}
-                  alt={`Foto ${school.nama}`}
-                  className="w-full h-full object-cover"
+                  alt={school.nama}
+                  className="w-full h-full object-cover min-h-[280px] sm:min-h-[380px] lg:min-h-[430px]"
                 />
               ) : (
-                <div className="p-8 text-center space-y-3 max-w-sm">
-                  <div
-                    style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-accent)' }}
-                    className="w-16 h-16 rounded-2xl mx-auto flex items-center justify-center shadow-card"
-                  >
-                    <GraduationCap className="w-8 h-8" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-navy-800">{school.nama}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Foto utama sekolah dapat diunggah kapan saja melalui panel Admin (<b>Pengaturan, Logo &amp; Cloud → Teks &amp; Foto Landing Page</b>).
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* 2. Solusi & Keunggulan (6 Kartu Rapi Sesuai Gambar 1) */}
-          <section id="landing-solusi" className="space-y-5">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-widest text-primary-700">
-                  Layanan Terpadu
-                </p>
-                <h3 className="text-2xl font-extrabold text-navy-800 mt-1">
-                  Penilaian Terstruktur. <span className="text-primary-600">Transparan &amp; Cepat.</span>
-                </h3>
-              </div>
-              <p className="text-xs text-slate-600 max-w-md">
-                Mendukung penuh alur Kurikulum Merdeka mulai dari pemetaan BAB/TP, analisis soal, hingga pelaporan ke orang tua murid.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[
-                {
-                  icon: BookOpenCheck,
-                  title: 'Struktur BAB & TP Fleksibel',
-                  desc: 'Pengaturan bobot Formatif, Sumatif TP, UTS/STS, dan UAS/SAS dinamis per mata pelajaran.',
-                },
-                {
-                  icon: FlaskConical,
-                  title: 'Dapur Soal (/anabut)',
-                  desc: 'Analisis butir soal PG, Isian, dan Uraian lengkap dengan indeks kesukaran & sinkron TP.',
-                },
-                {
-                  icon: BarChart3,
-                  title: 'Grafik Capaian Siswa',
-                  desc: 'Perbandingan capaian pribadi siswa, rata-rata kelas, dan rata-rata angkatan secara visual.',
-                },
-                {
-                  icon: QrCode,
-                  title: 'Validasi QR Barcode',
-                  desc: 'Pengesahan berjenjang Wali Kelas dan Kepala Sekolah dengan QR verifikasi keaslian rapor.',
-                },
-                {
-                  icon: FolderArchive,
-                  title: 'Arsip ZIP Seluruh PDF',
-                  desc: 'Unduh seluruh rapor, nilai mapel, leger, dan anabut terkemas rapi dalam folder PDF.',
-                },
-                {
-                  icon: ShieldCheck,
-                  title: 'Akun Aman & Cloud Drive',
-                  desc: 'Login Username/Email + Password per peran dengan reset password via email & backup Google Sheets.',
-                },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <div
-                    key={item.title}
-                    className="p-5 rounded-2xl bg-white border border-[#DCE5D9] shadow-card space-y-3"
-                  >
-                    <div
-                      style={{ backgroundColor: 'var(--theme-canvas)', color: 'var(--theme-sidebar)' }}
-                      className="w-11 h-11 rounded-xl border border-[#DCE5D9] flex items-center justify-center"
-                    >
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <h4 className="text-sm font-extrabold text-navy-800">{item.title}</h4>
-                    <p className="text-xs text-slate-600 leading-relaxed">{item.desc}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 3. Dark Commitment & Live Stats Strip */}
-          <section
-            id="landing-komitmen"
-            style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-            className="rounded-2xl p-6 sm:p-8 shadow-soft grid grid-cols-1 lg:grid-cols-12 gap-6 items-center"
-          >
-            <div className="lg:col-span-5 space-y-2">
-              <span
-                style={{ color: 'var(--theme-accent)' }}
-                className="text-[11px] font-extrabold uppercase tracking-widest"
-              >
-                Statistik Akademik Aktif
-              </span>
-              <h3 className="text-xl sm:text-2xl font-extrabold text-white leading-snug">
-                Terintegrasi Seluruh Kelas &amp; Periode Semester
-              </h3>
-              <p className="text-xs text-white/75 leading-relaxed">
-                Akses aman menggunakan akun masing-masing peran (Kepala Sekolah, Wali Kelas, Guru Mapel, dan Orang Tua).
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setLoginModalOpen(true)}
-                  style={{
-                    backgroundColor: 'var(--theme-accent)',
-                    color: 'var(--theme-accent-fg)',
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold hover:brightness-95"
-                >
-                  Masuk Sekarang <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { val: classes.length, label: 'Rombel Belajar' },
-                { val: activeStudentsCount, label: 'Siswa Aktif' },
-                { val: masterSubjects.length, label: 'Mata Pelajaran' },
-                { val: `${avgSchoolProgress}%`, label: 'Progres Rapor' },
-              ].map((st) => (
-                <div
-                  key={st.label}
-                  className="p-4 rounded-2xl bg-white/10 border border-white/15 text-center space-y-1"
-                >
-                  <p
-                    style={{ color: 'var(--theme-accent)' }}
-                    className="text-2xl sm:text-3xl font-extrabold"
-                  >
-                    {st.val}
-                  </p>
-                  <p className="text-[11px] text-white/80 font-semibold">{st.label}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 4. Galeri / Dokumentasi Sekolah (4 Kartu Foto Disetting di Admin) */}
-          <section id="landing-galeri" className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <div>
-                <p className="text-[11px] font-extrabold uppercase tracking-widest text-primary-700">
-                  Dokumentasi &amp; Kegiatan
-                </p>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-navy-800 mt-0.5">
-                  Galeri {school.nama}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLoginModalOpen(true)}
-                className="text-xs font-extrabold text-navy-800 hover:underline inline-flex items-center gap-1"
-              >
-                Masuk Portal <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {galleryItems.slice(0, 4).map((g, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-2xl overflow-hidden bg-white border border-[#DCE5D9] shadow-card flex flex-col"
-                >
-                  <div className="h-36 bg-[#E6EDE4] relative overflow-hidden flex items-center justify-center">
-                    {g.imageUrl ? (
-                      <img src={g.imageUrl} alt={g.title} className="w-full h-full object-cover" />
-                    ) : (
-                      <Images className="w-8 h-8 text-slate-400" />
-                    )}
-                    <span
-                      style={{
-                        backgroundColor: 'var(--theme-sidebar)',
-                        color: 'var(--theme-accent)',
-                      }}
-                      className="absolute bottom-2 left-2 px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold"
-                    >
-                      {g.subtitle || 'Program Sekolah'}
-                    </span>
-                  </div>
-                  <div className="p-3.5">
-                    <h4 className="text-xs font-extrabold text-navy-800 truncate">{g.title}</h4>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 5. Alur Kerja 5 Langkah */}
-          <section
-            id="landing-alur"
-            className="rounded-2xl bg-white border border-[#DCE5D9] p-6 sm:p-8 shadow-card space-y-6"
-          >
-            <div className="text-center max-w-xl mx-auto">
-              <p className="text-[11px] font-extrabold uppercase tracking-widest text-primary-700">
-                Proses Terpadu
-              </p>
-              <h3 className="text-xl sm:text-2xl font-extrabold text-navy-800 mt-1">
-                Alur Kerja E-Rapor Digital
-              </h3>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-              {[
-                { no: '01', title: 'Setup & Akun', desc: 'Admin impor siswa Dapodik & buat akun via template Excel.' },
-                { no: '02', title: 'BAB, TP & Bobot', desc: 'Guru atur BAB, Capaian BAB, Tujuan Pembelajaran & bobot.' },
-                { no: '03', title: 'Nilai & /anabut', desc: 'Input formatif & sinkron soal UH/STS/SAS dari /anabut.' },
-                { no: '04', title: 'ACC Barcode QR', desc: 'Wali Kelas dan Kepala Sekolah melakukan pengesahan digital.' },
-                { no: '05', title: 'Rapor & Arsip ZIP', desc: 'Orang Tua lihat rapor & guru unduh paket PDF dalam ZIP.' },
-              ].map((step) => (
-                <div key={step.no} className="text-center space-y-2 p-3 rounded-2xl bg-[#F8FAF7] border border-[#E6ECE4]">
+                <div className="p-10 text-center space-y-3 max-w-sm">
                   <div
                     style={{
                       backgroundColor: 'var(--theme-sidebar)',
                       color: 'var(--theme-accent)',
                     }}
-                    className="w-11 h-11 rounded-full mx-auto flex items-center justify-center text-xs font-extrabold"
+                    className="w-20 h-20 rounded-full mx-auto flex items-center justify-center shadow-card"
                   >
-                    {step.no}
+                    <GraduationCap className="w-10 h-10" />
                   </div>
-                  <h4 className="text-xs font-extrabold text-navy-800">{step.title}</h4>
-                  <p className="text-[11px] text-slate-600 leading-relaxed">{step.desc}</p>
+                  <h3 className="text-lg font-extrabold text-navy-800">{school.nama}</h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    NPSN 69950310 • Kurikulum Merdeka • Pilar Karakter SMART (Santun, Mandiri, Amanah, Religius, Terampil)
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. Dark Feature Ribbon Floating Right Under Hero (No Rapor Progress) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20">
+          <div
+            style={{
+              backgroundColor: 'var(--theme-sidebar)',
+              color: 'var(--theme-sidebar-fg)',
+            }}
+            className="rounded-2xl p-5 sm:p-6 shadow-soft grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"
+          >
+            {[
+              {
+                icon: BookOpenCheck,
+                title: 'Kurikulum Merdeka',
+                desc: 'Pemetaan BAB, Capaian Pembelajaran & Tujuan Pembelajaran terstruktur.',
+              },
+              {
+                icon: Sparkles,
+                title: 'Karakter SMART',
+                desc: 'Membentuk pribadi Santun, Mandiri, Amanah, Religius, dan Terampil.',
+              },
+              {
+                icon: Users,
+                title: 'Portal Orang Tua',
+                desc: 'Akses informasi akademik ananda serta arsip rapor tiap semester.',
+              },
+              {
+                icon: QrCode,
+                title: 'Validasi QR Resmi',
+                desc: 'Pengesahan elektronik Wali Kelas dan Kepala Sekolah terverifikasi.',
+              },
+            ].map((feat) => {
+              const Icon = feat.icon;
+              return (
+                <div key={feat.title} className="flex items-start gap-3">
+                  <div
+                    style={{
+                      backgroundColor: 'rgba(255,255,255,0.12)',
+                      color: 'var(--theme-accent)',
+                    }}
+                    className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5"
+                  >
+                    <Icon className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs sm:text-sm font-extrabold text-white">{feat.title}</h3>
+                    <p className="text-[11px] text-white/75 leading-relaxed mt-0.5">{feat.desc}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* 5. About & Featured Spotlight Section ("Tentang Kami" + Card Box) */}
+        <section id="landing-tentang" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+            {/* Left Copy & SMART Values */}
+            <div className="lg:col-span-5 space-y-5">
+              <div>
+                <p className="text-xs font-extrabold uppercase tracking-wider text-primary-700 inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Visi &amp; Misi Sekolah
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-800 mt-1.5 leading-tight">
+                  Sekolahnya Bintang Anak Muslim
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed">
+                  Berdiri di bawah naungan Yayasan Nuurut Tauhid sejak 2016, SDIT Mutiara Insan mengintegrasikan nilai-nilai Islami dalam pembelajaran guna mencetak generasi Qurani yang berakhlak mulia dan unggul di bidang ilmu pengetahuan serta teknologi.
+                </p>
+              </div>
+
+              <div className="space-y-3.5">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-full bg-white border border-[#DCE5D9] flex items-center justify-center shrink-0 text-primary-700">
+                    <HeartHandshake className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-extrabold text-navy-800">
+                      Generasi Qurani &amp; Berakhlak Mulia
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Membiasakan ibadah harian, adab santun, kejujuran, kedisiplinan, dan tanggung jawab.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-full bg-white border border-[#DCE5D9] flex items-center justify-center shrink-0 text-primary-700">
+                    <Lightbulb className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs sm:text-sm font-extrabold text-navy-800">
+                      Kreatif, Kritis &amp; Berwawasan Global
+                    </h4>
+                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                      Pembelajaran aktif Kurikulum Merdeka untuk mengasah bakat, literasi, numerasi, dan penguasaan IPTEK.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => openLoginWith('')}
+                  style={{
+                    backgroundColor: 'var(--theme-sidebar)',
+                    color: 'var(--theme-sidebar-fg)',
+                  }}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95"
+                >
+                  <span>Akses Portal E-Rapor</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Right Framed Spotlight Card */}
+            <div className="lg:col-span-7">
+              <div className="rounded-2xl bg-[#E4EDE2] border border-[#D4E1D1] p-4 sm:p-5 space-y-4 shadow-card">
+                <div className="h-52 sm:h-64 rounded-2xl overflow-hidden bg-white border border-[#D4E1D1] flex items-center justify-center">
+                  {landing.loginImageUrl || landing.heroImageUrl ? (
+                    <img
+                      src={landing.loginImageUrl || landing.heroImageUrl}
+                      alt={`Kegiatan ${school.nama}`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="text-center p-6 space-y-2">
+                      <Globe className="w-10 h-10 text-primary-600 mx-auto" />
+                      <p className="text-sm font-extrabold text-navy-800">
+                        SDIT Mutiara Insan — Cibitung, Bekasi
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Sinergi pendidik dan orang tua dalam mendampingi tumbuh kembang anak muslim.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="px-1 space-y-3">
+                  <div>
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary-700">
+                      Portal Terpadu Sekolah
+                    </p>
+                    <h3 className="text-base sm:text-lg font-extrabold text-navy-800 mt-0.5">
+                      Satu Pintu untuk Guru, Kepala Sekolah &amp; Wali Murid
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      Setiap guru, pimpinan sekolah, dan orang tua memiliki akun masing-masing menggunakan username atau email yang telah didaftarkan sekolah.
+                    </p>
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-white/80 border border-dashed border-[#A8BE9F] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div
+                        style={{
+                          backgroundColor: 'var(--theme-accent)',
+                          color: 'var(--theme-accent-fg)',
+                        }}
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      >
+                        <ShieldCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-extrabold text-navy-800">
+                          Mulai Masuk ke Akun Anda
+                        </p>
+                        <p className="text-[11px] text-slate-600">
+                          Gunakan username/email &amp; password resmi (tersedia reset via email jika lupa).
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openLoginWith('')}
+                      className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy-800 hover:underline shrink-0"
+                    >
+                      <span>Masuk Sekarang</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. 4-Card Services / Programs Grid ("Program & Ekosistem Sekolah") */}
+        <section id="landing-program" className="bg-white border-y border-[#DCE5D9] py-12 sm:py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
+            <div className="text-center max-w-2xl mx-auto space-y-1.5">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-primary-700 inline-flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" /> Layanan &amp; Pilar Unggulan
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-800">
+                Program &amp; Galeri Sekolah
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {galleryItems.slice(0, 4).map((card, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-2xl bg-[#F8FAF7] border border-[#DCE5D9] overflow-hidden shadow-card flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="relative h-40 bg-[#E4EDE2] flex items-center justify-center overflow-hidden">
+                      {card.imageUrl ? (
+                        <img
+                          src={card.imageUrl}
+                          alt={card.title}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Images className="w-9 h-9 text-slate-400" />
+                      )}
+                      {/* Overlapping Circular Icon Badge matching GreenRoots reference */}
+                      <div
+                        style={{
+                          backgroundColor: 'var(--theme-accent)',
+                          color: 'var(--theme-accent-fg)',
+                        }}
+                        className="absolute -bottom-4 left-4 w-9 h-9 rounded-full border-2 border-white flex items-center justify-center shadow-sm font-extrabold text-xs"
+                      >
+                        0{idx + 1}
+                      </div>
+                    </div>
+
+                    <div className="pt-6 px-4 pb-3 space-y-1.5">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary-700">
+                        {card.subtitle || 'Program Sekolah'}
+                      </span>
+                      <h3 className="text-sm font-extrabold text-navy-800">{card.title}</h3>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {idx === 0 &&
+                          'Pembinaan tahfidz, adab harian, dan pembiasaan ibadah sesuai tuntunan Qurani.'}
+                        {idx === 1 &&
+                          'Penilaian formatif, sumatif, dan analisis butir soal terstruktur per tujuan pembelajaran.'}
+                        {idx === 2 &&
+                          'Penguatan 5 pilar karakter SMART dalam kegiatan intra dan ekstrakurikuler.'}
+                        {idx === 3 &&
+                          'Kolaborasi transparan antara guru dan wali murid melalui rapor digital resmi.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="px-4 pb-4 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openLoginWith('')}
+                      className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy-800 hover:text-primary-700"
+                    >
+                      <span>Akses Portal</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
-          </section>
-        </main>
+          </div>
+        </section>
 
-        {/* Solid Dark Footer */}
-        <footer
-          style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-          className="mt-8 px-4 sm:px-6 py-6"
-        >
-          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 font-semibold text-white">
-              <MapPin className="w-4 h-4 shrink-0" style={{ color: 'var(--theme-accent)' }} />
-              <span>
-                {school.nama} — {school.alamat || 'Alamat Sekolah'}
-              </span>
+        {/* 7. Bottom Quick-Access Banner (Matching GreenRoots Newsletter CTA Bar) */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              openLoginWith(quickId.trim());
+            }}
+            style={{
+              backgroundColor: 'var(--theme-accent)',
+              color: 'var(--theme-accent-fg)',
+            }}
+            className="rounded-2xl p-5 sm:p-6 shadow-soft flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4"
+          >
+            <div className="flex items-center gap-3">
+              <div
+                style={{
+                  backgroundColor: 'var(--theme-sidebar)',
+                  color: 'var(--theme-sidebar-fg)',
+                }}
+                className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+              >
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm sm:text-base font-extrabold leading-tight">
+                  Siap Masuk ke Dashboard Penilaian atau Rapor Ananda?
+                </h3>
+                <p className="text-xs opacity-85 mt-0.5">
+                  Ketik username atau email akun Anda untuk langsung membuka form login.
+                </p>
+              </div>
             </div>
-            <div className="flex items-center gap-4 text-white/75">
-              <span className="inline-flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--theme-accent)' }} />
-                Siap Live
-              </span>
-              <span>© {new Date().getFullYear()} {school.nama}</span>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white rounded-xl p-1.5 border border-black/10 lg:min-w-[380px]">
+              <input
+                type="text"
+                value={quickId}
+                onChange={(e) => setQuickId(e.target.value)}
+                placeholder="Masukkan username atau email..."
+                className="flex-1 px-3 py-2 text-xs sm:text-sm text-navy-800 bg-transparent focus:outline-none"
+              />
+              <button
+                type="submit"
+                style={{
+                  backgroundColor: 'var(--theme-sidebar)',
+                  color: 'var(--theme-sidebar-fg)',
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold hover:opacity-95 shrink-0"
+              >
+                <span>Lanjut Login</span>
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </form>
+        </section>
+      </main>
+
+      {/* 8. Multi-Column Dark Footer Matching Image Reference */}
+      <footer
+        id="landing-kontak"
+        style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
+        className="pt-12 pb-6 px-4 sm:px-6"
+      >
+        <div className="max-w-7xl mx-auto space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 text-xs">
+            {/* Brand Summary */}
+            <div className="lg:col-span-4 space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div
+                  style={{ backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }}
+                  className="w-9 h-9 rounded-full flex items-center justify-center overflow-hidden"
+                >
+                  {school.logoUrl ? (
+                    <img src={school.logoUrl} alt="Logo" className="w-6 h-6 object-contain" />
+                  ) : (
+                    <GraduationCap className="w-5 h-5" />
+                  )}
+                </div>
+                <div>
+                  <h4 className="text-sm font-extrabold text-white">{school.nama}</h4>
+                  <p className="text-[11px] text-white/70">Sekolahnya Bintang Anak Muslim</p>
+                </div>
+              </div>
+              <p className="text-white/75 leading-relaxed max-w-sm">
+                Yayasan Nuurut Tauhid • NPSN 69950310. Membentuk generasi Insan Kamil berkarakter SMART yang santun, mandiri, amanah, religius, dan terampil.
+              </p>
+            </div>
+
+            {/* Links Col 1 */}
+            <div className="lg:col-span-2 space-y-2.5">
+              <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
+                Navigasi
+              </h5>
+              <ul className="space-y-1.5 text-white/75">
+                {NAV_LINKS.map((n) => (
+                  <li key={n.id}>
+                    <button
+                      type="button"
+                      onClick={() => scrollTo(n.id)}
+                      className="hover:text-white transition-colors"
+                    >
+                      {n.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Links Col 2 */}
+            <div className="lg:col-span-3 space-y-2.5">
+              <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
+                Pilar Karakter SMART
+              </h5>
+              <ul className="space-y-1.5 text-white/75">
+                <li className="inline-flex items-center gap-1.5 w-full">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
+                  Santun &amp; Amanah dalam Adab
+                </li>
+                <li className="inline-flex items-center gap-1.5 w-full">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
+                  Mandiri &amp; Terampil Berkarya
+                </li>
+                <li className="inline-flex items-center gap-1.5 w-full">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
+                  Religius Berlandaskan Al-Qur&apos;an
+                </li>
+                <li>
+                  <a
+                    href="https://www.sditmutiarainsan.sch.id/"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-bold underline hover:text-white"
+                    style={{ color: 'var(--theme-accent)' }}
+                  >
+                    Website Resmi: sditmutiarainsan.sch.id ↗
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Contact Col */}
+            <div className="lg:col-span-3 space-y-2.5">
+              <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
+                Hubungi Kami
+              </h5>
+              <ul className="space-y-2 text-white/75">
+                <li className="flex items-center gap-2">
+                  <Phone className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
+                  <span>{phoneText}</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
+                  <span>{emailText}</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" style={{ color: 'var(--theme-accent)' }} />
+                  <span>{addressText}</span>
+                </li>
+              </ul>
             </div>
           </div>
-        </footer>
-      </div>
 
-      {/* Split-Card Login Modal (Image 2 style, inherits Landing Photo & Admin Colors) */}
-      <UserLoginModal open={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
+          <div className="pt-5 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-white/65">
+            <span>© {new Date().getFullYear()} {school.nama}. Seluruh hak cipta dilindungi.</span>
+            <span>E-Rapor Kurikulum Merdeka</span>
+          </div>
+        </div>
+      </footer>
+
+      <UserLoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        initialIdentifier={prefillId}
+      />
     </div>
   );
 }

@@ -21,13 +21,12 @@ import { useRapor } from '../../context/RaporContext';
  * - Supports Guru, Kepala Sekolah, and Orang Tua / Siswa login via username or email + password
  * - Includes show/hide password toggle and email OTP Forgot Password flow
  */
-export function UserLoginSplitCard({ onClose, onSuccess }) {
+export function UserLoginSplitCard({ onClose, onSuccess, initialIdentifier = '' }) {
   const {
     data,
     authenticateUserWithPassword,
     requestForgotPassword,
     confirmForgotPasswordReset,
-    navigateRoute,
   } = useRapor();
 
   const { school } = data;
@@ -35,7 +34,7 @@ export function UserLoginSplitCard({ onClose, onSuccess }) {
   const loginPhoto = landing.loginImageUrl || landing.heroImageUrl || '';
 
   const [mode, setMode] = useState('login'); // 'login' | 'forgot'
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(initialIdentifier);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
@@ -213,20 +212,6 @@ export function UserLoginSplitCard({ onClose, onSuccess }) {
                 LOGIN
               </button>
             </div>
-
-            <div className="pt-3 border-t border-black/10 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-              <span>Login Administrator?</span>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose?.();
-                  navigateRoute('/admin');
-                }}
-                className="font-bold text-navy-800 hover:underline"
-              >
-                Masuk via /admin →
-              </button>
-            </div>
           </form>
         ) : (
           <div className="space-y-4">
@@ -352,11 +337,11 @@ export function UserLoginSplitCard({ onClose, onSuccess }) {
   );
 }
 
-export function UserLoginModal({ open, onClose }) {
+export function UserLoginModal({ open, onClose, initialIdentifier = '' }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
-      <UserLoginSplitCard onClose={onClose} />
+      <UserLoginSplitCard onClose={onClose} initialIdentifier={initialIdentifier} />
     </div>
   );
 }
