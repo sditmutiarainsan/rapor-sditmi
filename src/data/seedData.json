@@ -1,0 +1,1735 @@
+{
+  "school": {
+    "nama": "SDIT Mutiara Insan",
+    "alamat": "Perum Villa Mutiara Blok L33 No. 11",
+    "kecamatan": "Kec. Cibitung",
+    "kabupaten": "Kab. Bekasi",
+    "provinsi": "Prov. Jawa Barat",
+    "kota": "Cibitung",
+    "kepalaSekolah": "",
+    "logoUrl": "/logo-sekolah.png",
+    "faviconUrl": "/logo-sekolah.png",
+    "kopUrl": "",
+    "deskripsiMode": "tp",
+    "themeColors": {
+      "sidebarBg": "#14261C",
+      "accentColor": "#8CE000",
+      "canvasBg": "#EFF4EE"
+    }
+  },
+  "academicPeriod": {
+    "tahunAkademik": "2026/2027",
+    "semester": "Ganjil",
+    "subPeriode": "SAS",
+    "availableYears": [
+      "2026/2027"
+    ],
+    "tanggalRaporSTS": "",
+    "tanggalRaporSAS": ""
+  },
+  "predikatRules": [
+    {
+      "huruf": "A",
+      "min": 89,
+      "max": 100,
+      "label": "Sangat Baik"
+    },
+    {
+      "huruf": "B",
+      "min": 77,
+      "max": 88.99,
+      "label": "Baik"
+    },
+    {
+      "huruf": "C",
+      "min": 65,
+      "max": 76.99,
+      "label": "Cukup"
+    },
+    {
+      "huruf": "D",
+      "min": 0,
+      "max": 64.99,
+      "label": "Perlu Bimbingan"
+    }
+  ],
+  "users": [
+    {
+      "id": "superadmin-1",
+      "nama": "Super Admin E-Rapor",
+      "role": "superadmin",
+      "jabatan": "Super Admin E-Rapor"
+    }
+  ],
+  "classes": [
+    {
+      "id": "Kelas 1A",
+      "nama": "Kelas 1A",
+      "tingkat": 1,
+      "fase": "A",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 1B",
+      "nama": "Kelas 1B",
+      "tingkat": 1,
+      "fase": "A",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 2A",
+      "nama": "Kelas 2A",
+      "tingkat": 2,
+      "fase": "A",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 2B",
+      "nama": "Kelas 2B",
+      "tingkat": 2,
+      "fase": "A",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 3",
+      "nama": "Kelas 3",
+      "tingkat": 3,
+      "fase": "B",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 4",
+      "nama": "Kelas 4",
+      "tingkat": 4,
+      "fase": "B",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 5A",
+      "nama": "Kelas 5A",
+      "tingkat": 5,
+      "fase": "C",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 5B",
+      "nama": "Kelas 5B",
+      "tingkat": 5,
+      "fase": "C",
+      "waliKelasId": ""
+    },
+    {
+      "id": "Kelas 6",
+      "nama": "Kelas 6",
+      "tingkat": 6,
+      "fase": "C",
+      "waliKelasId": ""
+    }
+  ],
+  "students": [],
+  "masterSubjects": [
+    {
+      "kode": "PAI",
+      "nama": "Pendidikan Agama Islam",
+      "ownerType": "guru_mapel",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "PPKn",
+      "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+      "ownerType": "wali_kelas",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "B. Indonesia",
+      "nama": "Bahasa Indonesia",
+      "ownerType": "wali_kelas",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "Matematika",
+      "nama": "Matematika",
+      "ownerType": "wali_kelas",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "SBK",
+      "nama": "Seni Budaya dan Prakarya",
+      "ownerType": "wali_kelas",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "PJOK",
+      "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+      "ownerType": "guru_mapel",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "B. Inggris",
+      "nama": "Bahasa Inggris",
+      "ownerType": "guru_mapel",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    },
+    {
+      "kode": "B. Arab",
+      "nama": "Bahasa Arab",
+      "ownerType": "guru_mapel",
+      "guruMapelId": "",
+      "assignedClasses": [],
+      "kkm": 65,
+      "includeFormatif": true,
+      "globalBobotTp": {
+        "formatif": 50,
+        "sumatif": 50
+      },
+      "globalBobot": {
+        "formatif": 60,
+        "sts": 20,
+        "sas": 20
+      },
+      "babs": []
+    }
+  ],
+  "ekskulList": [],
+  "profilRubrik": [
+    {
+      "id": "keimanan",
+      "dimensi": "Keimanan dan Ketakwaan terhadap Tuhan YME",
+      "aspek": "Menyadari dan mengimplementasikan pentingnya ibadah harian secara rutin dan tepat waktu",
+      "rubrik": {
+        "4": {
+          "label": "Sangat Baik",
+          "deskripsi": "Selalu melaksanakan ibadah harian secara rutin, tepat waktu, dan tanpa perlu diingatkan."
+        },
+        "3": {
+          "label": "Baik",
+          "deskripsi": "Melaksanakan ibadah secara rutin dan cukup tepat waktu meskipun kadang diingatkan."
+        },
+        "2": {
+          "label": "Cukup",
+          "deskripsi": "Melaksanakan ibadah tetapi belum rutin dan sering tidak tepat waktu."
+        },
+        "1": {
+          "label": "Kurang",
+          "deskripsi": "Jarang melaksanakan ibadah dan hanya jika diingatkan."
+        }
+      }
+    },
+    {
+      "id": "kemandirian",
+      "dimensi": "Kemandirian",
+      "aspek": "Mampu belajar secara mandiri dan menunjukkan semangat untuk memahami pelajaran",
+      "rubrik": {
+        "4": {
+          "label": "Sangat Baik",
+          "deskripsi": "Belajar mandiri setiap hari, semangat tinggi, dan aktif mencari pemahaman lebih."
+        },
+        "3": {
+          "label": "Baik",
+          "deskripsi": "Belajar mandiri secara rutin dan sering menunjukkan semangat."
+        },
+        "2": {
+          "label": "Cukup",
+          "deskripsi": "Kadang belajar mandiri tetapi semangat belum stabil."
+        },
+        "1": {
+          "label": "Kurang",
+          "deskripsi": "Tidak belajar mandiri dan kurang semangat belajar."
+        }
+      }
+    },
+    {
+      "id": "kesehatan_fisik",
+      "dimensi": "Kesehatan (Aktivitas Fisik)",
+      "aspek": "Membiasakan diri untuk melakukan aktivitas fisik secara teratur untuk menjaga kebugaran tubuh",
+      "rubrik": {
+        "4": {
+          "label": "Sangat Baik",
+          "deskripsi": "Melakukan aktivitas fisik setiap hari secara teratur."
+        },
+        "3": {
+          "label": "Baik",
+          "deskripsi": "Melakukan aktivitas fisik 2–3 kali seminggu."
+        },
+        "2": {
+          "label": "Cukup",
+          "deskripsi": "Melakukan aktivitas fisik 1–2 kali seminggu dan belum rutin."
+        },
+        "1": {
+          "label": "Kurang",
+          "deskripsi": "Jarang atau tidak melakukan aktivitas fisik."
+        }
+      }
+    },
+    {
+      "id": "kesehatan_gizi",
+      "dimensi": "Kesehatan (Pola Makan)",
+      "aspek": "Menjaga pola makan dengan memilih dan mengonsumsi makanan sehat dan bergizi dalam kehidupan sehari-hari",
+      "rubrik": {
+        "4": {
+          "label": "Sangat Baik",
+          "deskripsi": "Selalu memilih dan mengonsumsi makanan sehat dan bergizi setiap hari."
+        },
+        "3": {
+          "label": "Baik",
+          "deskripsi": "Sering memilih makanan sehat meskipun kadang makan kurang sehat."
+        },
+        "2": {
+          "label": "Cukup",
+          "deskripsi": "Kadang memilih makanan sehat tetapi belum menjadi kebiasaan."
+        },
+        "1": {
+          "label": "Kurang",
+          "deskripsi": "Jarang memilih makanan sehat dan lebih suka makanan tidak sehat."
+        }
+      }
+    }
+  ],
+  "governanceLocks": {
+    "showAnabutInSidebar": true,
+    "requireLoginPin": false,
+    "defaultTeacherPin": "123456",
+    "lockBobotAll": false,
+    "unlockedBobotTeachers": [],
+    "lockAnabutAll": false,
+    "unlockedAnabutTeachers": []
+  },
+  "periodData": {
+    "2026/2027__Ganjil": {
+      "classConfigs": {
+        "Kelas 1A": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 1B": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 2A": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 2B": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 3": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 4": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 5A": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 5B": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        },
+        "Kelas 6": {
+          "subjects": [
+            {
+              "kode": "PAI",
+              "nama": "Pendidikan Agama Islam",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PPKn",
+              "nama": "Pendidikan Pancasila dan Kewarganegaraan",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Indonesia",
+              "nama": "Bahasa Indonesia",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "Matematika",
+              "nama": "Matematika",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "SBK",
+              "nama": "Seni Budaya dan Prakarya",
+              "ownerType": "wali_kelas",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "PJOK",
+              "nama": "Pendidikan Jasmani, Olahraga, dan Kesehatan",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Inggris",
+              "nama": "Bahasa Inggris",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            },
+            {
+              "kode": "B. Arab",
+              "nama": "Bahasa Arab",
+              "ownerType": "guru_mapel",
+              "kkm": 65,
+              "includeFormatif": true,
+              "bobotTp": {
+                "formatif": 50,
+                "sumatif": 50
+              },
+              "bobot": {
+                "formatif": 60,
+                "sts": 20,
+                "sas": 20
+              },
+              "babs": [],
+              "uhConfigs": []
+            }
+          ]
+        }
+      },
+      "grades": {},
+      "absensi": {},
+      "ekskulData": {},
+      "profilNilai": {},
+      "catatanWalasOverride": {},
+      "approvals": {},
+      "anabut": {},
+      "assessmentTpMappings": {},
+      "studentSnapshots": {}
+    }
+  }
+}

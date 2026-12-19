@@ -1,0 +1,2322 @@
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+} from 'react';
+import seedData from '../data/seedData.json';
+import {
+  ALL_MONTHS,
+  calcClassLeger,
+  calcSchoolMonitoring,
+  getPeriodKey,
+} from '../utils/raporCalculations';
+import {
+  pullDataFromSheets,
+  pushDataToSheets,
+  testGasConnection,
+  archiveRaporPdfToDrive,
+} from '../services/gasApi';
+
+const STORAGE_KEY = 'sdit_mi_rapor_live_v1';
+const GAS_URL_KEY = 'sdit_mi_gas_webapp_url_v1';
+const GAS_SECRET_KEY = 'sdit_mi_gas_secret_v1';
+const SESSION_KEY = 'sdit_mi_auth_session_v1';
+const ADMIN_PASS_KEY = 'sdit_mi_admin_passcode_v1';
+
+const RaporContext = createContext(null);
+
+function createEmptyAbsensi() {
+  const obj = {};
+  ALL_MONTHS.forEach((m) => {
+    obj[m] = { s: 0, i: 0, a: 0 };
+  });
+  return obj;
+}
+
+function createEmptyClassSubjects(masterSubjects = []) {
+  return masterSubjects.map((ms) => ({
+    kode: ms.kode,
+    nama: ms.nama,
+    kkm: ms.kkm ?? 65,
+    ownerType: ms.ownerType || 'wali_kelas',
+    bobot: { ...(ms.globalBobot || { formatif: 60, sts: 20, sas: 20 }) },
+    includeFormatif: ms.includeFormatif !== false,
+    bobotTp: { ...(ms.globalBobotTp || { formatif: 50, sumatif: 50 }) },
+    bobotFormatif: { ...(ms.globalBobotFormatif || { tp: 70, uh: 30 }) },
+    babs: [1, 2, 3].map((i) => ({
+      id: `bab${i}`,
+      nama: `BAB ${i}`,
+      capaianBab: '',
+      tps: [1, 2].map((t) => ({
+        id: `bab${i}-tp${t}`,
+        kode: `TP ${i}.${t}`,
+        deskripsi: '',
+      })),
+    })),
+    ulanganHarian: [1, 2, 3].map((i) => ({
+      id: `uh${i}`,
+      nama: `Ulangan Harian ${i}`,
+      mode: 'bab',
+      babId: `bab${i}`,
+      tpIds: [`bab${i}-tp1`, `bab${i}-tp2`],
+    })),
+  }));
+}
+
+function ensurePeriodStore(prevData, periodKey) {
+  if (prevData.periodData?.[periodKey]) {
+    return prevData.periodData[periodKey];
+  }
+  // Clone structure from an existing period if available
+  const existingKeys = Object.keys(prevData.periodData || {});
+  const templateStore = existingKeys.length ? prevData.periodData[existingKeys[0]] : null;
+
+  const classConfigs = {};
+  (prevData.classes || []).forEach((cls) => {
+    if (templateStore?.classConfigs?.[cls.id]) {
+      classConfigs[cls.id] = structuredClone(templateStore.classConfigs[cls.id]);
+    } else {
+      classConfigs[cls.id] = { subjects: createEmptyClassSubjects(prevData.masterSubjects) };
+    }
+  });
+
+  const absensi = {};
+  const grades = {};
+  const ekskulData = {};
+  const profilNilai = {};
+  (prevData.students || []).forEach((st) => {
+    absensi[st.id] = createEmptyAbsensi();
+    grades[st.id] = {};
+    ekskulData[st.id] = { STS: {}, SAS: {} };
+    profilNilai[st.id] = { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 };
+  });
+
+  return {
+    classConfigs,
+    grades,
+    absensi,
+    ekskulData,
+    profilNilai,
+    catatanWalasOverride: {},
+    approvals: {},
+    anabut: {},
+    assessmentTpMappings: {},
+    studentSnapshots: {},
+  };
+}
+
+function loadInitialData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.students) && Array.isArray(parsed.classes) && parsed.periodData) {
+        return parsed;
+      }
+    }
+  } catch (e) {
+    console.warn('Gagal membaca localStorage, memakai seedData:', e);
+  }
+  return structuredClone(seedData);
+}
+
+export function RaporProvider({ children }) {
+  const [data, setData] = useState(loadInitialData);
+  const [gasUrl, setGasUrl] = useState(
+    () => localStorage.getItem(GAS_URL_KEY) || import.meta.env.VITE_GAS_URL || ''
+  );
+  const [gasSecret, setGasSecret] = useState(
+    () => localStorage.getItem(GAS_SECRET_KEY) || import.meta.env.VITE_GAS_SECRET || ''
+  );
+  const [adminPasscode, setAdminPasscode] = useState(
+    () => localStorage.getItem(ADMIN_PASS_KEY) || 'admin123'
+  );
+
+  // Route path & search ('/' or '/admin' or '/verify?...')
+  const [routePath, setRoutePath] = useState(() => window.location.pathname || '/');
+  const [routeSearch, setRouteSearch] = useState(() => window.location.search || '');
+
+  useEffect(() => {
+    const onPop = () => {
+      setRoutePath(window.location.pathname || '/');
+      setRouteSearch(window.location.search || '');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigateRoute = useCallback((fullPath) => {
+    const url = new URL(fullPath, window.location.origin);
+    if (window.location.pathname + window.location.search !== url.pathname + url.search) {
+      window.history.pushState({}, '', url.pathname + url.search);
+    }
+    setRoutePath(url.pathname);
+    setRouteSearch(url.search);
+  }, []);
+
+  // Auth & Superadmin Bypass state (starts unauthenticated until user picks role on Landing or logs in via /admin)
+  const [baseUser, setBaseUser] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem(SESSION_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return null;
+  });
+  const [bypassSession, setBypassSession] = useState(null);
+
+  const isAuthenticated = Boolean(baseUser);
+  const activeUser = bypassSession?.user || baseUser;
+  const isBypassing = Boolean(bypassSession);
+  const isSuperadminBase = baseUser?.role === 'superadmin';
+
+  const [activeClassId, setActiveClassId] = useState(() => {
+    const init = loadInitialData();
+    return init.classes?.[0]?.id || 'Kelas 1A';
+  });
+  const [selectedStudentId, setSelectedStudentId] = useState(() => {
+    const init = loadInitialData();
+    return init.students?.[0]?.id || '';
+  });
+
+  // Orang tua viewing period override (can browse historical tahun akademik & semester)
+  const [viewPeriodOverride, setViewPeriodOverride] = useState(null);
+
+  const [syncStatus, setSyncStatus] = useState('local');
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [toasts, setToasts] = useState([]);
+
+  const addToast = useCallback((message, type = 'info') => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4200);
+  }, []);
+
+  const dismissToast = useCallback((id) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (e) {
+      console.error('Gagal menyimpan ke localStorage:', e);
+      addToast('Penyimpanan browser penuh. Kompres gambar Kop/Logo atau simpan ke Google Sheets.', 'error');
+    }
+  }, [data, addToast]);
+
+  useEffect(() => {
+    localStorage.setItem(GAS_URL_KEY, gasUrl);
+  }, [gasUrl]);
+
+  useEffect(() => {
+    localStorage.setItem(GAS_SECRET_KEY, gasSecret);
+  }, [gasSecret]);
+
+  useEffect(() => {
+    localStorage.setItem(ADMIN_PASS_KEY, adminPasscode);
+  }, [adminPasscode]);
+
+  useEffect(() => {
+    try {
+      if (baseUser) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(baseUser));
+      } else {
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [baseUser]);
+
+  // Synchronize activeClassId & selectedStudentId when switching user/bypass
+  useEffect(() => {
+    if (!activeUser) return;
+    if (activeUser.role === 'wali_kelas' && activeUser.classId) {
+      setActiveClassId(activeUser.classId);
+    } else if (activeUser.role === 'guru_mapel') {
+      const allowed = activeUser.assignedClasses || [];
+      if (allowed.length > 0 && !allowed.includes(activeClassId)) {
+        setActiveClassId(allowed[0]);
+      }
+    } else if (activeUser.role === 'orang_tua' && bypassSession?.studentId) {
+      const st = data.students.find((s) => s.id === bypassSession.studentId);
+      if (st) {
+        setActiveClassId(st.classId);
+        setSelectedStudentId(st.id);
+      }
+    }
+  }, [activeUser, bypassSession, activeClassId, data.students]);
+
+  // Keep selectedStudentId inside activeClassId for non-parent views
+  useEffect(() => {
+    if (activeUser?.role === 'orang_tua') return;
+    const classStudents = data.students.filter((s) => s.classId === activeClassId);
+    if (classStudents.length > 0 && !classStudents.some((s) => s.id === selectedStudentId)) {
+      setSelectedStudentId(classStudents[0].id);
+    }
+  }, [activeClassId, data.students, selectedStudentId, activeUser?.role]);
+
+  const effectiveAcademic = viewPeriodOverride || data.academicPeriod;
+  const activePeriodKey = getPeriodKey(
+    effectiveAcademic.tahunAkademik,
+    effectiveAcademic.semester
+  );
+  const activeSubPeriode = effectiveAcademic.subPeriode || data.academicPeriod.subPeriode || 'SAS';
+  const currentPeriodStore = useMemo(
+    () => ensurePeriodStore(data, activePeriodKey),
+    [data, activePeriodKey]
+  );
+
+  // If viewing archive / parent portal, prefer historical snapshot classId if stored
+  const archivedStudentClassId =
+    currentPeriodStore?.studentSnapshots?.[selectedStudentId]?.classId || '';
+  const legerClassId =
+    (activeUser?.role === 'orang_tua' || viewPeriodOverride) && archivedStudentClassId
+      ? archivedStudentClassId
+      : activeClassId;
+
+  // Computed Leger for activeClassId (or archived class for parent view)
+  const leger = useMemo(
+    () =>
+      calcClassLeger({
+        students: data.students,
+        classId: legerClassId,
+        periodStore: currentPeriodStore,
+        masterSubjects: data.masterSubjects,
+        predikatRules: data.predikatRules,
+        ekskulList: data.ekskulList,
+        profilRubrik: data.profilRubrik,
+        semester: effectiveAcademic.semester,
+        deskripsiMode: data.school?.deskripsiMode || 'tp',
+      }),
+    [
+      data.students,
+      legerClassId,
+      currentPeriodStore,
+      data.masterSubjects,
+      data.predikatRules,
+      data.ekskulList,
+      data.profilRubrik,
+      effectiveAcademic.semester,
+      data.school?.deskripsiMode,
+    ]
+  );
+
+  // School-wide monitoring (for Kepala Sekolah & Superadmin)
+  const schoolMonitoring = useMemo(
+    () => calcSchoolMonitoring(data, activePeriodKey),
+    [data, activePeriodKey]
+  );
+
+  // --- Auth & Bypass ---
+  const loginAsUser = useCallback(
+    (userObj) => {
+      setBypassSession(null);
+      setViewPeriodOverride(null);
+      setBaseUser(userObj);
+      if (userObj.role === 'orang_tua' && userObj.studentId) {
+        const st = data.students.find((s) => s.id === userObj.studentId);
+        if (st) {
+          setActiveClassId(st.classId);
+          setSelectedStudentId(st.id);
+        }
+      }
+      addToast(`Selamat datang, ${userObj.nama}`, 'success');
+    },
+    [data.students, addToast]
+  );
+
+  const verifyTeacherPin = useCallback(
+    (userObj, pinInput) => {
+      const locks = data.governanceLocks || {};
+      if (!locks.requireLoginPin) return true;
+      const expected = String(userObj?.accessPin || locks.defaultTeacherPin || '123456').trim();
+      const valid = String(pinInput || '').trim() === expected;
+      if (!valid) {
+        addToast('PIN Akses tidak sesuai. Hubungi Superadmin jika lupa PIN.', 'error');
+      }
+      return valid;
+    },
+    [data.governanceLocks, addToast]
+  );
+
+  const verifyStudentAccess = useCallback(
+    (studentObj, nisInput) => {
+      const locks = data.governanceLocks || {};
+      if (!locks.requireLoginPin) return true;
+      const clean = String(nisInput || '').trim();
+      if (!clean) {
+        addToast('Masukkan NIS atau NISN siswa untuk verifikasi akses.', 'error');
+        return false;
+      }
+      const matchesNis = studentObj?.nis && String(studentObj.nis).trim() === clean;
+      const matchesNisn = studentObj?.nisn && String(studentObj.nisn).trim() === clean;
+      const matchesPin = studentObj?.accessPin && String(studentObj.accessPin).trim() === clean;
+      if (!matchesNis && !matchesNisn && !matchesPin) {
+        addToast('NIS / NISN tidak cocok dengan data siswa tersebut.', 'error');
+        return false;
+      }
+      return true;
+    },
+    [data.governanceLocks, addToast]
+  );
+
+  const loginAsSuperadmin = useCallback(
+    (passcodeInput) => {
+      if (passcodeInput !== adminPasscode) {
+        addToast('Passcode Admin tidak sesuai.', 'error');
+        return false;
+      }
+      const adminUser =
+        data.users.find((u) => u.role === 'superadmin') || {
+          id: 'superadmin-1',
+          nama: 'Super Admin',
+          role: 'superadmin',
+          jabatan: 'Super Admin E-Rapor',
+        };
+      setBypassSession(null);
+      setViewPeriodOverride(null);
+      setBaseUser(adminUser);
+      addToast(`Login Superadmin berhasil (${adminUser.nama}).`, 'success');
+      return true;
+    },
+    [adminPasscode, data.users, addToast]
+  );
+
+  const logout = useCallback(() => {
+    setBypassSession(null);
+    setViewPeriodOverride(null);
+    setBaseUser(null);
+    navigateRoute('/');
+    addToast('Anda telah keluar ke Laman Utama.', 'info');
+  }, [navigateRoute, addToast]);
+
+  const switchBaseRole = useCallback(
+    (userOrRoleConfig) => {
+      setBypassSession(null);
+      setViewPeriodOverride(null);
+      setBaseUser(userOrRoleConfig);
+      if (userOrRoleConfig.role === 'orang_tua' && userOrRoleConfig.studentId) {
+        const st = data.students.find((s) => s.id === userOrRoleConfig.studentId);
+        if (st) {
+          setActiveClassId(st.classId);
+          setSelectedStudentId(st.id);
+        }
+      }
+      addToast(`Masuk sebagai ${userOrRoleConfig.nama} (${userOrRoleConfig.jabatan || userOrRoleConfig.role})`, 'info');
+    },
+    [data.students, addToast]
+  );
+
+  const startBypass = useCallback(
+    (targetUser, studentId = null) => {
+      if (!isSuperadminBase) return;
+      setViewPeriodOverride(null);
+      setBypassSession({ user: targetUser, studentId });
+      if (targetUser.role === 'orang_tua' && studentId) {
+        const st = data.students.find((s) => s.id === studentId);
+        if (st) {
+          setActiveClassId(st.classId);
+          setSelectedStudentId(st.id);
+        }
+      }
+      addToast(`Bypass Superadmin aktif sebagai ${targetUser.nama}`, 'info');
+    },
+    [isSuperadminBase, data.students, addToast]
+  );
+
+  const exitBypass = useCallback(() => {
+    setBypassSession(null);
+    setViewPeriodOverride(null);
+    addToast('Kembali ke akun Superadmin.', 'info');
+  }, [addToast]);
+
+  // --- Superadmin Period & School Settings ---
+  const updateSchool = useCallback((patch) => {
+    setData((prev) => ({
+      ...prev,
+      school: { ...prev.school, ...patch },
+    }));
+  }, []);
+
+  const updateThemeColors = useCallback((colorPatch) => {
+    setData((prev) => ({
+      ...prev,
+      school: {
+        ...prev.school,
+        themeColors: {
+          sidebarBg: '#14261C',
+          accentColor: '#8CE000',
+          canvasBg: '#EFF4EE',
+          ...(prev.school?.themeColors || {}),
+          ...colorPatch,
+        },
+      },
+    }));
+  }, []);
+
+  const updateAcademicPeriod = useCallback(
+    (patch) => {
+      setData((prev) => {
+        const nextPeriod = { ...prev.academicPeriod, ...patch };
+        const years = new Set(prev.academicPeriod.availableYears || []);
+        if (nextPeriod.tahunAkademik) years.add(nextPeriod.tahunAkademik);
+        nextPeriod.availableYears = Array.from(years).sort();
+
+        const key = getPeriodKey(nextPeriod.tahunAkademik, nextPeriod.semester);
+        const ensuredStore = ensurePeriodStore(prev, key);
+
+        return {
+          ...prev,
+          academicPeriod: nextPeriod,
+          periodData: {
+            ...prev.periodData,
+            [key]: ensuredStore,
+          },
+        };
+      });
+      addToast('Periode rapor akademik diperbarui.', 'success');
+    },
+    [addToast]
+  );
+
+  const setActiveSubPeriode = useCallback((subPeriode) => {
+    setData((prev) => ({
+      ...prev,
+      academicPeriod: { ...prev.academicPeriod, subPeriode },
+    }));
+  }, []);
+
+  const updatePredikatRules = useCallback((rules) => {
+    setData((prev) => ({ ...prev, predikatRules: rules }));
+  }, []);
+
+  // --- Superadmin Governance Locks (Bobot Penilaian & Poin Anabut) ---
+  const updateGovernanceLocks = useCallback((patch) => {
+    setData((prev) => ({
+      ...prev,
+      governanceLocks: {
+        lockBobotAll: false,
+        unlockedBobotTeachers: [],
+        lockAnabutAll: false,
+        unlockedAnabutTeachers: [],
+        ...(prev.governanceLocks || {}),
+        ...patch,
+      },
+    }));
+  }, []);
+
+  const applyDefaultBobotToAllSubjects = useCallback(
+    ({ bobot, includeFormatif, bobotTp }) => {
+      setData((prev) => {
+        const nextMaster = prev.masterSubjects.map((ms) => ({
+          ...ms,
+          globalBobot: { ...bobot },
+          includeFormatif,
+          globalBobotTp: { ...bobotTp },
+        }));
+
+        const nextPeriodData = { ...(prev.periodData || {}) };
+        const curStore = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...(curStore.classConfigs || {}) };
+        Object.keys(nextConfigs).forEach((cid) => {
+          const cfg = nextConfigs[cid] || { subjects: [] };
+          nextConfigs[cid] = {
+            ...cfg,
+            subjects: (cfg.subjects || []).map((s) => ({
+              ...s,
+              bobot: { ...bobot },
+              includeFormatif,
+              bobotTp: { ...bobotTp },
+            })),
+          };
+        });
+        nextPeriodData[activePeriodKey] = {
+          ...curStore,
+          classConfigs: nextConfigs,
+        };
+
+        return {
+          ...prev,
+          masterSubjects: nextMaster,
+          periodData: nextPeriodData,
+        };
+      });
+      addToast('Standar bobot penilaian diterapkan ke seluruh mata pelajaran & kelas.', 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const applyDefaultAnabutPointsToAllSessions = useCallback(
+    ({ pointsConfig, useScale, scaleMin, scaleMax }) => {
+      setData((prev) => {
+        const nextLocks = {
+          ...(prev.governanceLocks || {}),
+          defaultAnabutPoints: pointsConfig,
+          defaultAnabutScale: { useScale, scaleMin, scaleMax },
+        };
+        const curStore = ensurePeriodStore(prev, activePeriodKey);
+        const nextAnabut = { ...(curStore.anabut || {}) };
+        Object.keys(nextAnabut).forEach((k) => {
+          nextAnabut[k] = {
+            ...nextAnabut[k],
+            pointsConfig: structuredClone(pointsConfig),
+            useScale,
+            scaleMin,
+            scaleMax,
+          };
+        });
+        return {
+          ...prev,
+          governanceLocks: nextLocks,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...curStore,
+              anabut: nextAnabut,
+            },
+          },
+        };
+      });
+      addToast('Standar poin & skala PAP Anabut diterapkan ke semua sesi aktif.', 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const governanceLocks = data.governanceLocks || {};
+  const isBobotLockedForActiveUser =
+    activeUser?.role !== 'superadmin' &&
+    Boolean(governanceLocks.lockBobotAll) &&
+    !(governanceLocks.unlockedBobotTeachers || []).includes(activeUser?.id);
+
+  const isAnabutLockedForActiveUser =
+    activeUser?.role !== 'superadmin' &&
+    Boolean(governanceLocks.lockAnabutAll) &&
+    !(governanceLocks.unlockedAnabutTeachers || []).includes(activeUser?.id);
+
+  // --- Superadmin User / Class / Teacher Mapping ---
+  const addUser = useCallback(
+    (userInput) => {
+      const newUser = {
+        id: `user-${Date.now()}`,
+        ...userInput,
+      };
+      setData((prev) => ({
+        ...prev,
+        users: [...prev.users, newUser],
+      }));
+      addToast(`Pengguna ${newUser.nama} berhasil ditambahkan.`, 'success');
+      return newUser;
+    },
+    [addToast]
+  );
+
+  const updateUser = useCallback((userId, patch) => {
+    setData((prev) => ({
+      ...prev,
+      users: prev.users.map((u) => (u.id === userId ? { ...u, ...patch } : u)),
+    }));
+  }, []);
+
+  const deleteUser = useCallback(
+    (userId) => {
+      setData((prev) => ({
+        ...prev,
+        users: prev.users.filter((u) => u.id !== userId),
+      }));
+      addToast('Pengguna dihapus.', 'info');
+    },
+    [addToast]
+  );
+
+  const assignWaliKelas = useCallback(
+    (classId, waliUserId) => {
+      setData((prev) => ({
+        ...prev,
+        classes: prev.classes.map((c) =>
+          c.id === classId ? { ...c, waliKelasId: waliUserId } : c
+        ),
+        users: prev.users.map((u) => {
+          if (u.id === waliUserId) return { ...u, classId, jabatan: `Wali ${classId}` };
+          if (u.role === 'wali_kelas' && u.classId === classId && u.id !== waliUserId) {
+            return { ...u, classId: '' };
+          }
+          return u;
+        }),
+      }));
+      addToast(`Wali kelas untuk ${classId} diperbarui.`, 'success');
+    },
+    [addToast]
+  );
+
+  const assignGuruMapel = useCallback(
+    (subjectKode, guruUserId, assignedClasses) => {
+      setData((prev) => ({
+        ...prev,
+        masterSubjects: prev.masterSubjects.map((ms) =>
+          ms.kode === subjectKode
+            ? {
+                ...ms,
+                ownerType: guruUserId ? 'guru_mapel' : 'wali_kelas',
+                guruMapelId: guruUserId || '',
+                assignedClasses: assignedClasses || ms.assignedClasses,
+              }
+            : ms
+        ),
+        users: prev.users.map((u) =>
+          u.id === guruUserId
+            ? {
+                ...u,
+                subjectKode,
+                assignedClasses: assignedClasses || u.assignedClasses || [],
+                jabatan: `Guru Mapel ${subjectKode}`,
+              }
+            : u
+        ),
+        periodData: {
+          ...prev.periodData,
+          [activePeriodKey]: (() => {
+            const store = ensurePeriodStore(prev, activePeriodKey);
+            const nextConfigs = { ...store.classConfigs };
+            Object.keys(nextConfigs).forEach((cid) => {
+              nextConfigs[cid] = {
+                ...nextConfigs[cid],
+                subjects: nextConfigs[cid].subjects.map((s) =>
+                  s.kode === subjectKode
+                    ? { ...s, ownerType: guruUserId ? 'guru_mapel' : 'wali_kelas' }
+                    : s
+                ),
+              };
+            });
+            return { ...store, classConfigs: nextConfigs };
+          })(),
+        },
+      }));
+      addToast(`Pemetaan pengampu mapel ${subjectKode} diperbarui.`, 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  // --- Superadmin Dapodik Excel Import & Student CRUD ---
+  const importDapodikStudents = useCallback(
+    (importedStudents, replaceExisting = true) => {
+      if (!importedStudents || importedStudents.length === 0) return;
+      setData((prev) => {
+        let nextStudents;
+        if (replaceExisting) {
+          // Merge keeping grades/absensi by NISN if exists
+          const byNisn = new Map(prev.students.map((s) => [s.nisn, s]));
+          nextStudents = importedStudents.map((imp) => {
+            const existing = imp.nisn ? byNisn.get(imp.nisn) : null;
+            return existing ? { ...imp, id: existing.id } : imp;
+          });
+        } else {
+          const existingNisns = new Set(prev.students.map((s) => s.nisn).filter(Boolean));
+          const additions = importedStudents.filter((s) => !s.nisn || !existingNisns.has(s.nisn));
+          nextStudents = [...prev.students, ...additions];
+        }
+
+        // Re-number per class & ensure all classes exist
+        const classSet = new Set(prev.classes.map((c) => c.id));
+        const grouped = {};
+        nextStudents.forEach((s) => {
+          classSet.add(s.classId);
+          if (!grouped[s.classId]) grouped[s.classId] = [];
+          grouped[s.classId].push(s);
+        });
+
+        const numberedStudents = [];
+        Object.keys(grouped)
+          .sort()
+          .forEach((cid) => {
+            grouped[cid]
+              .sort((a, b) => a.nama.localeCompare(b.nama))
+              .forEach((st, idx) => {
+                numberedStudents.push({ ...st, no: idx + 1 });
+              });
+          });
+
+        const nextClasses = Array.from(classSet)
+          .sort()
+          .map((cid) => {
+            const existingCls = prev.classes.find((c) => c.id === cid);
+            if (existingCls) return existingCls;
+            const numMatch = cid.match(/\d+/);
+            const tingkat = numMatch ? Number(numMatch[0]) : 1;
+            const fase = tingkat <= 2 ? 'A' : tingkat <= 4 ? 'B' : 'C';
+            return { id: cid, nama: cid, tingkat, fase, waliKelasId: '' };
+          });
+
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...store.classConfigs };
+        nextClasses.forEach((cls) => {
+          if (!nextConfigs[cls.id]) {
+            nextConfigs[cls.id] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
+          }
+        });
+
+        const nextAbsensi = { ...store.absensi };
+        const nextGrades = { ...store.grades };
+        const nextEkskul = { ...store.ekskulData };
+        const nextProfil = { ...store.profilNilai };
+        numberedStudents.forEach((st) => {
+          if (!nextAbsensi[st.id]) nextAbsensi[st.id] = createEmptyAbsensi();
+          if (!nextGrades[st.id]) nextGrades[st.id] = {};
+          if (!nextEkskul[st.id]) nextEkskul[st.id] = { STS: {}, SAS: {} };
+          if (!nextProfil[st.id]) {
+            nextProfil[st.id] = { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 };
+          }
+        });
+
+        return {
+          ...prev,
+          classes: nextClasses,
+          students: numberedStudents,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: nextConfigs,
+              absensi: nextAbsensi,
+              grades: nextGrades,
+              ekskulData: nextEkskul,
+              profilNilai: nextProfil,
+            },
+          },
+        };
+      });
+      addToast(`${importedStudents.length} data siswa Dapodik berhasil diimpor per kelas!`, 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const addStudent = useCallback(
+    (studentInput) => {
+      const targetClass = studentInput.classId || activeClassId;
+      setData((prev) => {
+        const classStudents = prev.students.filter((s) => s.classId === targetClass);
+        const nextNo = classStudents.length + 1;
+        const newId = `siswa-${Date.now()}`;
+        const newStudent = {
+          id: newId,
+          no: nextNo,
+          nisn: studentInput.nisn || '',
+          nis: studentInput.nis || '',
+          nipd: studentInput.nis || '',
+          nama: (studentInput.nama || '').trim().toUpperCase(),
+          jk: studentInput.jk || 'L',
+          classId: targetClass,
+          tempatLahir: studentInput.tempatLahir || '',
+          tanggalLahir: studentInput.tanggalLahir || '',
+          agama: studentInput.agama || 'Islam',
+          alamat: studentInput.alamat || '',
+          hp: studentInput.hp || '',
+          ayah: { nama: studentInput.ayahNama || '', pekerjaan: '' },
+          ibu: { nama: studentInput.ibuNama || '', pekerjaan: '' },
+          wali: { nama: '' },
+        };
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        return {
+          ...prev,
+          students: [...prev.students, newStudent],
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              absensi: { ...store.absensi, [newId]: createEmptyAbsensi() },
+              grades: { ...store.grades, [newId]: {} },
+              ekskulData: { ...store.ekskulData, [newId]: { STS: {}, SAS: {} } },
+              profilNilai: {
+                ...store.profilNilai,
+                [newId]: { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 },
+              },
+            },
+          },
+        };
+      });
+      addToast('Siswa baru berhasil ditambahkan.', 'success');
+    },
+    [activeClassId, activePeriodKey, addToast]
+  );
+
+  const updateStudent = useCallback(
+    (id, patch) => {
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                ...patch,
+                nama: patch.nama !== undefined ? patch.nama.toUpperCase() : s.nama,
+              }
+            : s
+        ),
+      }));
+      addToast('Data siswa berhasil diperbarui.', 'success');
+    },
+    [addToast]
+  );
+
+  const deleteStudent = useCallback(
+    (id) => {
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.filter((s) => s.id !== id),
+      }));
+      addToast('Siswa dihapus.', 'info');
+    },
+    [addToast]
+  );
+
+  const toggleStudentStatus = useCallback(
+    (id, nextStatus, statusReason = '', statusNote = '') => {
+      setData((prev) => ({
+        ...prev,
+        students: prev.students.map((s) =>
+          s.id === id
+            ? {
+                ...s,
+                status: nextStatus,
+                statusReason: nextStatus === 'nonaktif' ? statusReason || 'Pindah Sekolah' : '',
+                statusNote: nextStatus === 'nonaktif' ? statusNote || '' : '',
+              }
+            : s
+        ),
+      }));
+      addToast(
+        nextStatus === 'nonaktif'
+          ? `Siswa dinonaktifkan (${statusReason || 'Lainnya'}).`
+          : 'Status siswa diaktifkan kembali.',
+        'info'
+      );
+    },
+    [addToast]
+  );
+
+  /**
+   * Archive sourceYear student rosters (preserving historical class/wali/ranks in periodData)
+   * and promote/confirm active status + add pindahan students into targetYear.
+   */
+  const promoteStudentsToNewYear = useCallback(
+    ({ sourceYear, targetYear, targetSemester = 'Ganjil', promotionRows = [], pindahanStudents = [] }) => {
+      if (!targetYear?.trim()) return;
+      const cleanTargetYear = targetYear.trim();
+
+      setData((prev) => {
+        // 1. Freeze historical snapshots in every period belonging to sourceYear
+        const nextPeriodData = { ...(prev.periodData || {}) };
+        Object.keys(nextPeriodData).forEach((pKey) => {
+          if (sourceYear && !pKey.startsWith(`${sourceYear}__`)) return;
+          const pStore = nextPeriodData[pKey];
+          if (!pStore) return;
+          const existingSnaps = pStore.studentSnapshots || {};
+          if (Object.keys(existingSnaps).length === 0) {
+            const snaps = {};
+            prev.students.forEach((st) => {
+              if (st.status === 'nonaktif') return;
+              const cls = prev.classes.find((c) => c.id === st.classId);
+              const wali = prev.users.find((u) => u.id === cls?.waliKelasId);
+              snaps[st.id] = {
+                classId: st.classId,
+                no: st.no,
+                fase: cls?.fase || 'A',
+                waliKelasNama: wali?.nama || '',
+              };
+            });
+            nextPeriodData[pKey] = { ...pStore, studentSnapshots: snaps };
+          }
+        });
+
+        // 2. Apply promotion & active status changes to data.students
+        const promoMap = new Map(promotionRows.map((r) => [r.studentId, r]));
+        let updatedStudents = prev.students.map((st) => {
+          const r = promoMap.get(st.id);
+          if (!r) return st;
+          return {
+            ...st,
+            classId: r.targetClassId || st.classId,
+            status: r.aktif ? 'aktif' : 'nonaktif',
+          };
+        });
+
+        // 3. Add manual transfer students (siswa pindahan)
+        const addedPindahan = (pindahanStudents || []).map((ps, idx) => ({
+          id: `siswa-pindahan-${Date.now()}-${idx}`,
+          no: 999 + idx,
+          nisn: ps.nisn || '',
+          nis: ps.nis || '',
+          nipd: ps.nis || '',
+          nama: (ps.nama || '').trim().toUpperCase(),
+          jk: ps.jk || 'L',
+          classId: ps.classId || prev.classes[0]?.id || 'Kelas 1A',
+          tempatLahir: ps.tempatLahir || '',
+          tanggalLahir: ps.tanggalLahir || '',
+          agama: 'Islam',
+          alamat: ps.alamat || '',
+          hp: ps.hp || '',
+          sekolahAsal: ps.sekolahAsal || 'Pindahan',
+          status: 'aktif',
+          ayah: { nama: ps.ayahNama || '', pekerjaan: '' },
+          ibu: { nama: ps.ibuNama || '', pekerjaan: '' },
+          wali: { nama: '' },
+        }));
+        updatedStudents = [...updatedStudents, ...addedPindahan];
+
+        // 4. Re-number active students per class
+        const activeByClass = {};
+        updatedStudents.forEach((st) => {
+          if (st.status === 'nonaktif') return;
+          if (!activeByClass[st.classId]) activeByClass[st.classId] = [];
+          activeByClass[st.classId].push(st);
+        });
+        const noMap = new Map();
+        Object.values(activeByClass).forEach((list) => {
+          list.sort((a, b) => a.nama.localeCompare(b.nama)).forEach((st, idx) => {
+            noMap.set(st.id, idx + 1);
+          });
+        });
+        updatedStudents = updatedStudents.map((st) =>
+          noMap.has(st.id) ? { ...st, no: noMap.get(st.id) } : st
+        );
+
+        // 5. Ensure target period store
+        const targetPeriodKey = getPeriodKey(cleanTargetYear, targetSemester);
+        if (!nextPeriodData[targetPeriodKey]) {
+          const classConfigs = {};
+          prev.classes.forEach((cls) => {
+            classConfigs[cls.id] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
+          });
+          const absensi = {};
+          const grades = {};
+          const ekskulData = {};
+          const profilNilai = {};
+          updatedStudents.forEach((st) => {
+            if (st.status === 'nonaktif') return;
+            absensi[st.id] = createEmptyAbsensi();
+            grades[st.id] = {};
+            ekskulData[st.id] = { STS: {}, SAS: {} };
+            profilNilai[st.id] = { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 };
+          });
+          nextPeriodData[targetPeriodKey] = {
+            classConfigs,
+            grades,
+            absensi,
+            ekskulData,
+            profilNilai,
+            catatanWalasOverride: {},
+            approvals: {},
+            anabut: {},
+            assessmentTpMappings: {},
+            studentSnapshots: {},
+          };
+        }
+
+        const prevYears = prev.academicPeriod?.availableYears || ['2026/2027'];
+        const nextYears = prevYears.includes(cleanTargetYear)
+          ? prevYears
+          : [...prevYears, cleanTargetYear];
+
+        return {
+          ...prev,
+          students: updatedStudents,
+          academicPeriod: {
+            ...prev.academicPeriod,
+            tahunAkademik: cleanTargetYear,
+            semester: targetSemester,
+            subPeriode: 'STS',
+            availableYears: nextYears,
+          },
+          periodData: nextPeriodData,
+        };
+      });
+
+      addToast(
+        `Arsip tahun ${sourceYear || 'sebelumnya'} disimpan & TA ${cleanTargetYear} (${targetSemester}) siap digunakan!`,
+        'success'
+      );
+    },
+    [addToast]
+  );
+
+  // --- Helper to mutate active periodStore ---
+  const mutatePeriodStore = useCallback(
+    (updater) => {
+      setData((prev) => {
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextStore = updater(store, prev);
+        return {
+          ...prev,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: nextStore,
+          },
+        };
+      });
+    },
+    [activePeriodKey]
+  );
+
+  // --- Subject, Bobot, BAB, TP, and UH Configuration ---
+  // 1) Guru Mapel sets 1 global bobot across ALL classes for their mapel
+  const updateMasterSubjectGlobalBobot = useCallback(
+    (subjectKode, patch) => {
+      setData((prev) => ({
+        ...prev,
+        masterSubjects: prev.masterSubjects.map((ms) =>
+          ms.kode === subjectKode ? { ...ms, ...patch } : ms
+        ),
+      }));
+    },
+    []
+  );
+
+  // 2) Wali Kelas updates subject config for their class
+  const updateClassSubjectConfig = useCallback(
+    (classId, subjectKode, patch) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) =>
+                s.kode === subjectKode ? { ...s, ...patch } : s
+              ),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const addSubjectToClass = useCallback(
+    (classId, { kode, nama, kkm = 65 }) => {
+      const cleanKode = kode.trim();
+      if (!cleanKode) return;
+      setData((prev) => {
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        if (clsCfg.subjects.some((s) => s.kode.toLowerCase() === cleanKode.toLowerCase())) {
+          addToast('Mata pelajaran sudah ada di kelas ini.', 'error');
+          return prev;
+        }
+        const newSubj = {
+          kode: cleanKode,
+          nama: nama.trim() || cleanKode,
+          kkm: Number(kkm) || 65,
+          ownerType: 'wali_kelas',
+          bobot: { formatif: 60, sts: 20, sas: 20 },
+          includeFormatif: true,
+          bobotTp: { formatif: 50, sumatif: 50 },
+          bobotFormatif: { tp: 70, uh: 30 },
+          babs: [1, 2, 3].map((i) => ({
+            id: `bab${i}`,
+            nama: `BAB ${i}`,
+            capaianBab: '',
+            tps: [
+              { id: `bab${i}-tp1`, kode: `TP ${i}.1`, deskripsi: '' },
+              { id: `bab${i}-tp2`, kode: `TP ${i}.2`, deskripsi: '' },
+            ],
+          })),
+          ulanganHarian: [1, 2, 3].map((i) => ({
+            id: `uh${i}`,
+            nama: `Ulangan Harian ${i}`,
+            mode: 'bab',
+            babId: `bab${i}`,
+            tpIds: [`bab${i}-tp1`, `bab${i}-tp2`],
+          })),
+        };
+        const existsMaster = prev.masterSubjects.some(
+          (m) => m.kode.toLowerCase() === cleanKode.toLowerCase()
+        );
+        const nextMaster = existsMaster
+          ? prev.masterSubjects
+          : [
+              ...prev.masterSubjects,
+              {
+                kode: cleanKode,
+                nama: newSubj.nama,
+                ownerType: 'wali_kelas',
+                guruMapelId: '',
+                assignedClasses: prev.classes.map((c) => c.id),
+                kkm: newSubj.kkm,
+                globalBobot: newSubj.bobot,
+                globalBobotFormatif: newSubj.bobotFormatif,
+              },
+            ];
+        addToast(`Mapel ${newSubj.nama} ditambahkan ke ${classId}.`, 'success');
+        return {
+          ...prev,
+          masterSubjects: nextMaster,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: {
+                ...store.classConfigs,
+                [classId]: {
+                  ...clsCfg,
+                  subjects: [...clsCfg.subjects, newSubj],
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const removeSubjectFromClass = useCallback(
+    (classId, subjectKode) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.filter((s) => s.kode !== subjectKode),
+            },
+          },
+        };
+      });
+      addToast(`Mapel ${subjectKode} dihapus dari ${classId}.`, 'info');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  const setBabCount = useCallback(
+    (classId, subjectKode, count) => {
+      const target = Math.min(12, Math.max(1, parseInt(count || '1', 10) || 1));
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        const nextSubjects = clsCfg.subjects.map((s) => {
+          if (s.kode !== subjectKode) return s;
+          const cur = [...(s.babs || [])];
+          if (cur.length < target) {
+            for (let i = cur.length + 1; i <= target; i++) {
+              cur.push({
+                id: `bab${i}`,
+                nama: `BAB ${i}`,
+                capaianBab: '',
+                tps: [
+                  { id: `bab${i}-tp1`, kode: `TP ${i}.1`, deskripsi: '' },
+                  { id: `bab${i}-tp2`, kode: `TP ${i}.2`, deskripsi: '' },
+                ],
+              });
+            }
+          } else if (cur.length > target) {
+            cur.length = target;
+          }
+          return { ...s, babs: cur };
+        });
+        return {
+          ...store,
+          classConfigs: { ...store.classConfigs, [classId]: { ...clsCfg, subjects: nextSubjects } },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const setTpCountInBab = useCallback(
+    (classId, subjectKode, babId, count) => {
+      const target = Math.min(10, Math.max(1, parseInt(count || '1', 10) || 1));
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        const nextSubjects = clsCfg.subjects.map((s) => {
+          if (s.kode !== subjectKode) return s;
+          const babIdx = (s.babs || []).findIndex((b) => b.id === babId) + 1 || 1;
+          return {
+            ...s,
+            babs: s.babs.map((b) => {
+              if (b.id !== babId) return b;
+              const cur = [...(b.tps || [])];
+              if (cur.length < target) {
+                for (let i = cur.length + 1; i <= target; i++) {
+                  cur.push({
+                    id: `${babId}-tp${i}`,
+                    kode: `TP ${babIdx}.${i}`,
+                    deskripsi: '',
+                  });
+                }
+              } else if (cur.length > target) {
+                cur.length = target;
+              }
+              return { ...b, tps: cur };
+            }),
+          };
+        });
+        return {
+          ...store,
+          classConfigs: { ...store.classConfigs, [classId]: { ...clsCfg, subjects: nextSubjects } },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const updateBabName = useCallback(
+    (classId, subjectKode, babId, nama) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) =>
+                s.kode === subjectKode
+                  ? { ...s, babs: s.babs.map((b) => (b.id === babId ? { ...b, nama } : b)) }
+                  : s
+              ),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const updateBabCapaian = useCallback(
+    (classId, subjectKode, babId, capaianBab) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) =>
+                s.kode === subjectKode
+                  ? { ...s, babs: s.babs.map((b) => (b.id === babId ? { ...b, capaianBab } : b)) }
+                  : s
+              ),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const updateTpDeskripsi = useCallback(
+    (classId, subjectKode, babId, tpId, deskripsi) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) =>
+                s.kode === subjectKode
+                  ? {
+                      ...s,
+                      babs: s.babs.map((b) =>
+                        b.id === babId
+                          ? {
+                              ...b,
+                              tps: b.tps.map((t) => (t.id === tpId ? { ...t, deskripsi } : t)),
+                            }
+                          : b
+                      ),
+                    }
+                  : s
+              ),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const setUhCount = useCallback(
+    (classId, subjectKode, count) => {
+      const target = Math.min(12, Math.max(0, parseInt(count || '0', 10) || 0));
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        const nextSubjects = clsCfg.subjects.map((s) => {
+          if (s.kode !== subjectKode) return s;
+          const cur = [...(s.ulanganHarian || [])];
+          const firstBab = s.babs?.[0];
+          if (cur.length < target) {
+            for (let i = cur.length + 1; i <= target; i++) {
+              const matchBab = s.babs?.[i - 1] || firstBab;
+              cur.push({
+                id: `uh${i}`,
+                nama: `Ulangan Harian ${i}`,
+                mode: 'bab',
+                babId: matchBab?.id || '',
+                tpIds: (matchBab?.tps || []).map((t) => t.id),
+              });
+            }
+          } else if (cur.length > target) {
+            cur.length = target;
+          }
+          return { ...s, ulanganHarian: cur };
+        });
+        return {
+          ...store,
+          classConfigs: { ...store.classConfigs, [classId]: { ...clsCfg, subjects: nextSubjects } },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const updateUhConfig = useCallback(
+    (classId, subjectKode, uhId, patch) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) => {
+                if (s.kode !== subjectKode) return s;
+                return {
+                  ...s,
+                  ulanganHarian: (s.ulanganHarian || []).map((uh) => {
+                    if (uh.id !== uhId) return uh;
+                    const updated = { ...uh, ...patch };
+                    // If switched to mode='bab' or changed babId, auto-select all TPs of that Bab
+                    if (patch.babId && updated.mode === 'bab') {
+                      const babObj = s.babs.find((b) => b.id === patch.babId);
+                      updated.tpIds = (babObj?.tps || []).map((t) => t.id);
+                    }
+                    return updated;
+                  }),
+                };
+              }),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const toggleTpInUh = useCallback(
+    (classId, subjectKode, uhId, tpId) => {
+      mutatePeriodStore((store) => {
+        const clsCfg = store.classConfigs?.[classId] || { subjects: [] };
+        return {
+          ...store,
+          classConfigs: {
+            ...store.classConfigs,
+            [classId]: {
+              ...clsCfg,
+              subjects: clsCfg.subjects.map((s) =>
+                s.kode === subjectKode
+                  ? {
+                      ...s,
+                      ulanganHarian: (s.ulanganHarian || []).map((uh) => {
+                        if (uh.id !== uhId) return uh;
+                        const exists = (uh.tpIds || []).includes(tpId);
+                        return {
+                          ...uh,
+                          tpIds: exists
+                            ? uh.tpIds.filter((id) => id !== tpId)
+                            : [...(uh.tpIds || []), tpId],
+                        };
+                      }),
+                    }
+                  : s
+              ),
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const copySubjectStructureToClasses = useCallback(
+    (sourceClassId, targetClassIds, subjectKode) => {
+      mutatePeriodStore((store) => {
+        const sourceSubj = store.classConfigs?.[sourceClassId]?.subjects?.find(
+          (s) => s.kode === subjectKode
+        );
+        if (!sourceSubj) return store;
+        const nextConfigs = { ...store.classConfigs };
+        targetClassIds.forEach((cid) => {
+          if (cid === sourceClassId) return;
+          const clsCfg = nextConfigs[cid] || { subjects: [] };
+          const hasSubj = clsCfg.subjects.some((s) => s.kode === subjectKode);
+          nextConfigs[cid] = {
+            ...clsCfg,
+            subjects: hasSubj
+              ? clsCfg.subjects.map((s) =>
+                  s.kode === subjectKode
+                    ? {
+                        ...s,
+                        babs: structuredClone(sourceSubj.babs),
+                        ulanganHarian: structuredClone(sourceSubj.ulanganHarian),
+                      }
+                    : s
+                )
+              : [...clsCfg.subjects, structuredClone(sourceSubj)],
+          };
+        });
+        return { ...store, classConfigs: nextConfigs };
+      });
+      addToast(`Struktur BAB, TP & UH ${subjectKode} disalin ke ${targetClassIds.length} kelas.`, 'success');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  // --- Grade Inputs (TP, UH, STS, SAS) ---
+  const updateGradeValue = useCallback(
+    (studentId, subjectKode, kind, keyOrNull, value) => {
+      const parsed = value === '' || value === null || value === undefined ? null : Number(value);
+      const safeVal =
+        parsed !== null && Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : null;
+
+      mutatePeriodStore((store) => {
+        const stGrades = store.grades?.[studentId] || {};
+        const subjGrade = stGrades[subjectKode] || {
+          tpScores: {},
+          tpFormatifScores: {},
+          tpSumatifScores: {},
+          uhScores: {},
+          sts: null,
+          sas: null,
+        };
+        let nextSubj = { ...subjGrade };
+        if (kind === 'tp_fmt') {
+          nextSubj.tpFormatifScores = { ...(subjGrade.tpFormatifScores || {}), [keyOrNull]: safeVal };
+        } else if (kind === 'tp_sum') {
+          nextSubj.tpSumatifScores = { ...(subjGrade.tpSumatifScores || {}), [keyOrNull]: safeVal };
+        } else if (kind === 'tp') {
+          nextSubj.tpScores = { ...(subjGrade.tpScores || {}), [keyOrNull]: safeVal };
+        } else if (kind === 'uh') {
+          nextSubj.uhScores = { ...(subjGrade.uhScores || {}), [keyOrNull]: safeVal };
+        } else if (kind === 'sts' || kind === 'sas') {
+          nextSubj[kind] = safeVal;
+        }
+        return {
+          ...store,
+          grades: {
+            ...store.grades,
+            [studentId]: { ...stGrades, [subjectKode]: nextSubj },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const bulkImportMapelGrades = useCallback(
+    (subjectKode, updates) => {
+      if (!updates || updates.length === 0) return;
+      mutatePeriodStore((store) => {
+        const nextGrades = { ...(store.grades || {}) };
+        updates.forEach(({ studentId, tpScores, tpFormatifScores, tpSumatifScores, uhScores, sts, sas }) => {
+          const stGrades = nextGrades[studentId] || {};
+          const curSubj = stGrades[subjectKode] || {
+            tpScores: {},
+            tpFormatifScores: {},
+            tpSumatifScores: {},
+            uhScores: {},
+            sts: null,
+            sas: null,
+          };
+          nextGrades[studentId] = {
+            ...stGrades,
+            [subjectKode]: {
+              tpScores: { ...(curSubj.tpScores || {}), ...(tpScores || {}) },
+              tpFormatifScores: {
+                ...(curSubj.tpFormatifScores || {}),
+                ...(tpFormatifScores || {}),
+              },
+              tpSumatifScores: {
+                ...(curSubj.tpSumatifScores || {}),
+                ...(tpSumatifScores || {}),
+              },
+              uhScores: { ...(curSubj.uhScores || {}), ...(uhScores || {}) },
+              sts: sts !== undefined ? sts : curSubj.sts,
+              sas: sas !== undefined ? sas : curSubj.sas,
+            },
+          };
+        });
+        return { ...store, grades: nextGrades };
+      });
+      addToast(`Berhasil mengimpor nilai ${subjectKode} untuk ${updates.length} siswa!`, 'success');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  // --- Absensi ---
+  const updateAbsensi = useCallback(
+    (studentId, month, field, value) => {
+      const n = Math.max(0, parseInt(value || '0', 10) || 0);
+      mutatePeriodStore((store) => {
+        const stAbs = store.absensi?.[studentId] || createEmptyAbsensi();
+        return {
+          ...store,
+          absensi: {
+            ...store.absensi,
+            [studentId]: {
+              ...stAbs,
+              [month]: { ...(stAbs[month] || { s: 0, i: 0, a: 0 }), [field]: n },
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const bulkImportAbsensi = useCallback(
+    (updates) => {
+      if (!updates || updates.length === 0) return;
+      mutatePeriodStore((store) => {
+        const nextAbs = { ...(store.absensi || {}) };
+        updates.forEach(({ studentId, monthsPatch }) => {
+          const cur = nextAbs[studentId] || createEmptyAbsensi();
+          const merged = { ...cur };
+          Object.entries(monthsPatch || {}).forEach(([m, fields]) => {
+            merged[m] = { ...(merged[m] || { s: 0, i: 0, a: 0 }), ...fields };
+          });
+          nextAbs[studentId] = merged;
+        });
+        return { ...store, absensi: nextAbs };
+      });
+      addToast(`Kehadiran berhasil diimpor untuk ${updates.length} siswa.`, 'success');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  // --- Assessment TP Mapping & Anabut (/anabut) ---
+  const updateAssessmentTpMapping = useCallback(
+    (classId, subjectKode, kind, tpIds) => {
+      const mapKey = `${classId}__${subjectKode}`;
+      mutatePeriodStore((store) => {
+        const prevMap = store.assessmentTpMappings?.[mapKey] || {};
+        return {
+          ...store,
+          assessmentTpMappings: {
+            ...(store.assessmentTpMappings || {}),
+            [mapKey]: { ...prevMap, [kind]: tpIds },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const saveAnabutSession = useCallback(
+    (sessionKey, sessionData) => {
+      mutatePeriodStore((store) => ({
+        ...store,
+        anabut: {
+          ...(store.anabut || {}),
+          [sessionKey]: sessionData,
+        },
+      }));
+    },
+    [mutatePeriodStore]
+  );
+
+  const syncAnabutToRapor = useCallback(
+    ({ classId, subjectKode, kind, targetTpField = 'tp_sum', studentResults = {}, selectedTpIds = [] }) => {
+      mutatePeriodStore((store) => {
+        const nextGrades = { ...(store.grades || {}) };
+
+        Object.entries(studentResults).forEach(([studentId, res]) => {
+          const stGrades = nextGrades[studentId] || {};
+          const curSubj = stGrades[subjectKode] || {
+            tpScores: {},
+            tpFormatifScores: {},
+            tpSumatifScores: {},
+            uhScores: {},
+            sts: null,
+            sas: null,
+          };
+
+          if (kind === 'UH') {
+            const tpPatch = {};
+            selectedTpIds.forEach((tpId) => {
+              const tpVal = res?.perTp?.[tpId]?.finalScore;
+              if (tpVal !== null && tpVal !== undefined) {
+                tpPatch[tpId] = tpVal;
+              }
+            });
+            if (Object.keys(tpPatch).length > 0) {
+              nextGrades[studentId] = {
+                ...stGrades,
+                [subjectKode]: {
+                  ...curSubj,
+                  tpSumatifScores:
+                    targetTpField === 'tp_sum'
+                      ? { ...(curSubj.tpSumatifScores || {}), ...tpPatch }
+                      : curSubj.tpSumatifScores,
+                  tpFormatifScores:
+                    targetTpField === 'tp_fmt'
+                      ? { ...(curSubj.tpFormatifScores || {}), ...tpPatch }
+                      : curSubj.tpFormatifScores,
+                },
+              };
+            }
+          } else if (kind === 'STS' || kind === 'SAS') {
+            const val = res?.finalTotalScore;
+            if (val !== null && val !== undefined) {
+              nextGrades[studentId] = {
+                ...stGrades,
+                [subjectKode]: {
+                  ...curSubj,
+                  [kind === 'STS' ? 'sts' : 'sas']: val,
+                },
+              };
+            }
+          }
+        });
+
+        const mapKey = `${classId}__${subjectKode}`;
+        const prevMap = store.assessmentTpMappings?.[mapKey] || {};
+
+        return {
+          ...store,
+          grades: nextGrades,
+          assessmentTpMappings: {
+            ...(store.assessmentTpMappings || {}),
+            [mapKey]: { ...prevMap, [kind]: selectedTpIds },
+          },
+        };
+      });
+
+      addToast(
+        kind === 'UH'
+          ? `Nilai akhir per TP (${selectedTpIds.length} TP) dari Anabut UH disinkronkan ke Rapor ${subjectKode} (${classId})!`
+          : `Nilai ${kind} dari Anabut berhasil disinkronkan ke Rapor ${subjectKode} (${classId})!`,
+        'success'
+      );
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  // --- Ekskul & Superadmin Pembina Mapping ---
+  const updateEkskul = useCallback(
+    (studentId, periode, ekskulId, patch) => {
+      mutatePeriodStore((store) => {
+        const stEks = store.ekskulData?.[studentId] || { STS: {}, SAS: {} };
+        const pEks = stEks[periode] || {};
+        const cur = pEks[ekskulId] || {
+          aktif: false,
+          s: 0,
+          i: 0,
+          a: 0,
+          totalPertemuan: 12,
+          nilai: {},
+        };
+        return {
+          ...store,
+          ekskulData: {
+            ...store.ekskulData,
+            [studentId]: {
+              ...stEks,
+              [periode]: {
+                ...pEks,
+                [ekskulId]: {
+                  ...cur,
+                  ...patch,
+                  nilai: patch.nilai ? { ...(cur.nilai || {}), ...patch.nilai } : cur.nilai,
+                },
+              },
+            },
+          },
+        };
+      });
+    },
+    [mutatePeriodStore]
+  );
+
+  const addEkskulItem = useCallback(
+    (nama, pembinaNames = []) => {
+      const clean = nama.trim();
+      if (!clean) return;
+      const id = clean.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+      setData((prev) => {
+        if (prev.ekskulList.some((e) => e.id === id)) {
+          addToast('Ekstrakurikuler sudah ada.', 'error');
+          return prev;
+        }
+        addToast(`Ekstrakurikuler ${clean} ditambahkan.`, 'success');
+        return {
+          ...prev,
+          ekskulList: [...prev.ekskulList, { id, nama: clean, pembinaNames }],
+        };
+      });
+    },
+    [addToast]
+  );
+
+  const updateEkskulMeta = useCallback((ekskulId, patch) => {
+    setData((prev) => ({
+      ...prev,
+      ekskulList: prev.ekskulList.map((e) => (e.id === ekskulId ? { ...e, ...patch } : e)),
+    }));
+  }, []);
+
+  const deleteEkskulItem = useCallback(
+    (id) => {
+      setData((prev) => ({
+        ...prev,
+        ekskulList: prev.ekskulList.filter((e) => e.id !== id),
+      }));
+      addToast('Ekstrakurikuler dihapus.', 'info');
+    },
+    [addToast]
+  );
+
+  // --- Profil Lulusan & Catatan Walas ---
+  const updateProfilNilai = useCallback(
+    (studentId, dimensiId, score) => {
+      mutatePeriodStore((store) => ({
+        ...store,
+        profilNilai: {
+          ...store.profilNilai,
+          [studentId]: { ...(store.profilNilai?.[studentId] || {}), [dimensiId]: Number(score) },
+        },
+      }));
+    },
+    [mutatePeriodStore]
+  );
+
+  const updateProfilRubrik = useCallback((dimensiId, patch) => {
+    setData((prev) => ({
+      ...prev,
+      profilRubrik: prev.profilRubrik.map((d) => (d.id === dimensiId ? { ...d, ...patch } : d)),
+    }));
+  }, []);
+
+  const addProfilDimensi = useCallback(
+    ({ dimensi, aspek }) => {
+      const cleanDim = dimensi.trim();
+      if (!cleanDim) return;
+      const id = `dim-${Date.now()}`;
+      setData((prev) => ({
+        ...prev,
+        profilRubrik: [
+          ...prev.profilRubrik,
+          {
+            id,
+            dimensi: cleanDim,
+            aspek: aspek.trim() || `Menunjukkan pembiasaan positif pada aspek ${cleanDim}.`,
+            rubrik: {
+              '4': { label: 'Sangat Baik', deskripsi: `Selalu menunjukkan sikap sangat baik dalam ${cleanDim}.` },
+              '3': { label: 'Baik', deskripsi: `Menunjukkan sikap baik secara rutin dalam ${cleanDim}.` },
+              '2': { label: 'Cukup', deskripsi: `Mulai menunjukkan perkembangan dalam ${cleanDim} namun perlu pembiasaan.` },
+              '1': { label: 'Kurang', deskripsi: `Memerlukan bimbingan intensif dalam ${cleanDim}.` },
+            },
+          },
+        ],
+      }));
+      addToast(`Dimensi "${cleanDim}" ditambahkan.`, 'success');
+    },
+    [addToast]
+  );
+
+  const deleteProfilDimensi = useCallback(
+    (dimensiId) => {
+      setData((prev) => {
+        if (prev.profilRubrik.length <= 1) {
+          addToast('Minimal harus ada 1 dimensi profil lulusan.', 'error');
+          return prev;
+        }
+        return {
+          ...prev,
+          profilRubrik: prev.profilRubrik.filter((d) => d.id !== dimensiId),
+        };
+      });
+      addToast('Dimensi profil lulusan dihapus.', 'info');
+    },
+    [addToast]
+  );
+
+  const bulkImportEkskul = useCallback(
+    (subPeriode, ekskulId, updates) => {
+      if (!updates || updates.length === 0) return;
+      mutatePeriodStore((store) => {
+        const nextEks = { ...(store.ekskulData || {}) };
+        updates.forEach(({ studentId, patch }) => {
+          const stEks = nextEks[studentId] || { STS: {}, SAS: {} };
+          const pEks = stEks[subPeriode] || {};
+          nextEks[studentId] = {
+            ...stEks,
+            [subPeriode]: { ...pEks, [ekskulId]: patch },
+          };
+        });
+        return { ...store, ekskulData: nextEks };
+      });
+      addToast(`Nilai ekstrakurikuler diimpor untuk ${updates.length} siswa.`, 'success');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  const bulkImportProfil = useCallback(
+    (updates) => {
+      if (!updates || updates.length === 0) return;
+      mutatePeriodStore((store) => {
+        const nextProf = { ...(store.profilNilai || {}) };
+        updates.forEach(({ studentId, scores }) => {
+          nextProf[studentId] = { ...(nextProf[studentId] || {}), ...scores };
+        });
+        return { ...store, profilNilai: nextProf };
+      });
+      addToast(`Profil lulusan diimpor untuk ${updates.length} siswa.`, 'success');
+    },
+    [mutatePeriodStore, addToast]
+  );
+
+  const updateCatatanOverride = useCallback(
+    (studentId, periode, text) => {
+      mutatePeriodStore((store) => ({
+        ...store,
+        catatanWalasOverride: {
+          ...store.catatanWalasOverride,
+          [studentId]: { ...(store.catatanWalasOverride?.[studentId] || {}), [periode]: text },
+        },
+      }));
+    },
+    [mutatePeriodStore]
+  );
+
+  // --- Digital ACC & Barcode/QR Verification (Wali Kelas & Kepala Sekolah) ---
+  const createSignToken = (prefix, studentId, subPeriode) => {
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const stShort = String(studentId).replace(/[^a-zA-Z0-9]/g, '').slice(-4).toUpperCase();
+    return `${prefix}-${stShort}-${subPeriode}-${rand}`;
+  };
+
+  const approveRaporWali = useCallback(
+    (studentId, subPeriode = activeSubPeriode) => {
+      const student = data.students.find((s) => s.id === studentId);
+      const cls = data.classes.find((c) => c.id === student?.classId);
+      const waliUser = data.users.find((u) => u.id === cls?.waliKelasId);
+      const signerName =
+        activeUser?.role === 'wali_kelas'
+          ? activeUser.nama
+          : waliUser?.nama || 'Wali Kelas';
+
+      const key = `${studentId}__${subPeriode}`;
+      mutatePeriodStore((store) => {
+        const cur = store.approvals?.[key] || {};
+        return {
+          ...store,
+          approvals: {
+            ...(store.approvals || {}),
+            [key]: {
+              ...cur,
+              wali: {
+                approved: true,
+                approvedAt: new Date().toISOString(),
+                approvedBy: signerName,
+                token: createSignToken('WK', studentId, subPeriode),
+              },
+            },
+          },
+        };
+      });
+      addToast(`Rapor ${student?.nama || ''} di-ACC oleh Wali Kelas.`, 'success');
+    },
+    [activeSubPeriode, data.students, data.classes, data.users, activeUser, mutatePeriodStore, addToast]
+  );
+
+  const revokeRaporWali = useCallback(
+    (studentId, subPeriode = activeSubPeriode) => {
+      const key = `${studentId}__${subPeriode}`;
+      mutatePeriodStore((store) => {
+        const cur = store.approvals?.[key] || {};
+        if (cur.kepsek?.approved) {
+          addToast('Tidak dapat membatalkan ACC Wali karena Kepala Sekolah sudah ACC.', 'error');
+          return store;
+        }
+        return {
+          ...store,
+          approvals: {
+            ...(store.approvals || {}),
+            [key]: { ...cur, wali: null },
+          },
+        };
+      });
+      addToast('ACC Wali Kelas dibatalkan.', 'info');
+    },
+    [activeSubPeriode, mutatePeriodStore, addToast]
+  );
+
+  const approveAllClassWali = useCallback(
+    (classId, subPeriode = activeSubPeriode) => {
+      const cls = data.classes.find((c) => c.id === classId);
+      const waliUser = data.users.find((u) => u.id === cls?.waliKelasId);
+      const signerName =
+        activeUser?.role === 'wali_kelas' ? activeUser.nama : waliUser?.nama || 'Wali Kelas';
+      const classStudents = data.students.filter((s) => s.classId === classId);
+      if (classStudents.length === 0) return;
+
+      mutatePeriodStore((store) => {
+        const nextApprovals = { ...(store.approvals || {}) };
+        const now = new Date().toISOString();
+        classStudents.forEach((st) => {
+          const key = `${st.id}__${subPeriode}`;
+          const cur = nextApprovals[key] || {};
+          if (!cur.wali?.approved) {
+            nextApprovals[key] = {
+              ...cur,
+              wali: {
+                approved: true,
+                approvedAt: now,
+                approvedBy: signerName,
+                token: createSignToken('WK', st.id, subPeriode),
+              },
+            };
+          }
+        });
+        return { ...store, approvals: nextApprovals };
+      });
+      addToast(`Seluruh siswa ${classId} (${classStudents.length} siswa) berhasil di-ACC Wali Kelas.`, 'success');
+    },
+    [activeSubPeriode, data.classes, data.users, data.students, activeUser, mutatePeriodStore, addToast]
+  );
+
+  const approveRaporKepsek = useCallback(
+    (studentId, subPeriode = activeSubPeriode) => {
+      const student = data.students.find((s) => s.id === studentId);
+      const key = `${studentId}__${subPeriode}`;
+      const existingWali = currentPeriodStore.approvals?.[key]?.wali;
+      if (!existingWali?.approved) {
+        addToast('Wali Kelas harus ACC terlebih dahulu sebelum Kepala Sekolah menandatangani.', 'error');
+        return;
+      }
+      const kepsekUser = data.users.find((u) => u.role === 'kepala_sekolah');
+      const signerName =
+        activeUser?.role === 'kepala_sekolah'
+          ? activeUser.nama
+          : data.school?.kepalaSekolah || kepsekUser?.nama || 'Kepala Sekolah';
+
+      mutatePeriodStore((store) => {
+        const cur = store.approvals?.[key] || {};
+        return {
+          ...store,
+          approvals: {
+            ...(store.approvals || {}),
+            [key]: {
+              ...cur,
+              kepsek: {
+                approved: true,
+                approvedAt: new Date().toISOString(),
+                approvedBy: signerName,
+                token: createSignToken('KS', studentId, subPeriode),
+              },
+            },
+          },
+        };
+      });
+      addToast(`Rapor ${student?.nama || ''} disahkan (ACC) oleh Kepala Sekolah.`, 'success');
+    },
+    [
+      activeSubPeriode,
+      data.students,
+      data.users,
+      data.school?.kepalaSekolah,
+      activeUser,
+      currentPeriodStore.approvals,
+      mutatePeriodStore,
+      addToast,
+    ]
+  );
+
+  const revokeRaporKepsek = useCallback(
+    (studentId, subPeriode = activeSubPeriode) => {
+      const key = `${studentId}__${subPeriode}`;
+      mutatePeriodStore((store) => {
+        const cur = store.approvals?.[key] || {};
+        return {
+          ...store,
+          approvals: {
+            ...(store.approvals || {}),
+            [key]: { ...cur, kepsek: null },
+          },
+        };
+      });
+      addToast('ACC Kepala Sekolah dibatalkan.', 'info');
+    },
+    [activeSubPeriode, mutatePeriodStore, addToast]
+  );
+
+  const approveAllClassKepsek = useCallback(
+    (classId, subPeriode = activeSubPeriode) => {
+      const kepsekUser = data.users.find((u) => u.role === 'kepala_sekolah');
+      const signerName =
+        activeUser?.role === 'kepala_sekolah'
+          ? activeUser.nama
+          : data.school?.kepalaSekolah || kepsekUser?.nama || 'Kepala Sekolah';
+      const classStudents = data.students.filter((s) => s.classId === classId);
+
+      let approvedCount = 0;
+      mutatePeriodStore((store) => {
+        const nextApprovals = { ...(store.approvals || {}) };
+        const now = new Date().toISOString();
+        classStudents.forEach((st) => {
+          const key = `${st.id}__${subPeriode}`;
+          const cur = nextApprovals[key] || {};
+          if (cur.wali?.approved && !cur.kepsek?.approved) {
+            approvedCount += 1;
+            nextApprovals[key] = {
+              ...cur,
+              kepsek: {
+                approved: true,
+                approvedAt: now,
+                approvedBy: signerName,
+                token: createSignToken('KS', st.id, subPeriode),
+              },
+            };
+          }
+        });
+        return { ...store, approvals: nextApprovals };
+      });
+      if (approvedCount === 0) {
+        addToast('Belum ada siswa di kelas ini yang menunggu ACC Kepala Sekolah (pastikan Wali Kelas sudah ACC).', 'info');
+      } else {
+        addToast(`${approvedCount} rapor siswa di ${classId} resmi di-ACC Kepala Sekolah.`, 'success');
+      }
+    },
+    [activeSubPeriode, data.users, data.school?.kepalaSekolah, data.students, activeUser, mutatePeriodStore, addToast]
+  );
+
+  // --- Backup & Cloud Sync ---
+  const resetToSeedData = useCallback(() => {
+    const fresh = structuredClone(seedData);
+    setData(fresh);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+    addToast('Data direset ke database awal kosong siap live.', 'info');
+  }, [addToast]);
+
+  const importFullData = useCallback(
+    (json) => {
+      if (!json || !Array.isArray(json.students) || !json.periodData) {
+        addToast('Format file JSON tidak valid.', 'error');
+        return false;
+      }
+      setData(json);
+      addToast('Data berhasil diimpor dan diterapkan.', 'success');
+      return true;
+    },
+    [addToast]
+  );
+
+  const testCloudConnection = useCallback(
+    async (customUrl) => {
+      const target = customUrl ?? gasUrl;
+      setSyncStatus('syncing');
+      try {
+        const res = await testGasConnection(target, gasSecret);
+        setSyncStatus('synced');
+        addToast(`Terhubung ke Google Sheets: ${res.spreadsheetName || 'OK'}`, 'success');
+        return res;
+      } catch (err) {
+        setSyncStatus('error');
+        addToast(err.message, 'error');
+        throw err;
+      }
+    },
+    [gasUrl, gasSecret, addToast]
+  );
+
+  const syncPullFromCloud = useCallback(async () => {
+    setSyncStatus('syncing');
+    try {
+      const cloudData = await pullDataFromSheets(gasUrl, gasSecret);
+      if (cloudData && Array.isArray(cloudData.students)) {
+        setData(cloudData);
+        setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
+        setSyncStatus('synced');
+        addToast('Data berhasil ditarik dari Google Sheets.', 'success');
+      } else {
+        throw new Error('Spreadsheet belum berisi data JSON E-Rapor.');
+      }
+    } catch (err) {
+      setSyncStatus('error');
+      addToast(err.message, 'error');
+    }
+  }, [gasUrl, gasSecret, addToast]);
+
+  const syncPushToCloud = useCallback(async () => {
+    setSyncStatus('syncing');
+    try {
+      await pushDataToSheets(gasUrl, data, gasSecret);
+      setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
+      setSyncStatus('synced');
+      addToast('Semua data multi-kelas berhasil disimpan ke Google Sheets!', 'success');
+    } catch (err) {
+      setSyncStatus('error');
+      addToast(err.message, 'error');
+    }
+  }, [gasUrl, gasSecret, data, addToast]);
+
+  const saveRaporToDrive = useCallback(
+    async ({ fileName, htmlContent, studentName, nis, periode }) => {
+      setSyncStatus('syncing');
+      try {
+        const res = await archiveRaporPdfToDrive(
+          gasUrl,
+          {
+            fileName,
+            htmlContent,
+            studentName,
+            nis,
+            periode,
+            kelas: activeClassId,
+            tahunAkademik: effectiveAcademic.tahunAkademik,
+          },
+          gasSecret
+        );
+        setSyncStatus('synced');
+        addToast(`Rapor ${studentName} berhasil diarsipkan ke Google Drive!`, 'success');
+        return res;
+      } catch (err) {
+        setSyncStatus('error');
+        addToast(err.message, 'error');
+        throw err;
+      }
+    },
+    [gasUrl, gasSecret, activeClassId, effectiveAcademic.tahunAkademik, addToast]
+  );
+
+  const value = {
+    data,
+    gasUrl,
+    setGasUrl,
+    gasSecret,
+    setGasSecret,
+    baseUser,
+    activeUser,
+    isAuthenticated,
+    isBypassing,
+    isSuperadminBase,
+    bypassSession,
+    routePath,
+    routeSearch,
+    navigateRoute,
+    adminPasscode,
+    setAdminPasscode,
+    loginAsUser,
+    verifyTeacherPin,
+    verifyStudentAccess,
+    loginAsSuperadmin,
+    logout,
+    switchBaseRole,
+    startBypass,
+    exitBypass,
+    activeClassId,
+    setActiveClassId,
+    selectedStudentId,
+    setSelectedStudentId,
+    effectiveAcademic,
+    activePeriodKey,
+    activeSubPeriode,
+    setActiveSubPeriode,
+    viewPeriodOverride,
+    setViewPeriodOverride,
+    currentPeriodStore,
+    legerClassId,
+    leger,
+    schoolMonitoring,
+    syncStatus,
+    lastSyncedAt,
+    toasts,
+    addToast,
+    dismissToast,
+    updateSchool,
+    updateThemeColors,
+    updateAcademicPeriod,
+    updatePredikatRules,
+    updateGovernanceLocks,
+    applyDefaultBobotToAllSubjects,
+    applyDefaultAnabutPointsToAllSessions,
+    isBobotLockedForActiveUser,
+    isAnabutLockedForActiveUser,
+    addUser,
+    updateUser,
+    deleteUser,
+    assignWaliKelas,
+    assignGuruMapel,
+    importDapodikStudents,
+    addStudent,
+    updateStudent,
+    deleteStudent,
+    toggleStudentStatus,
+    promoteStudentsToNewYear,
+    updateMasterSubjectGlobalBobot,
+    updateClassSubjectConfig,
+    addSubjectToClass,
+    removeSubjectFromClass,
+    setBabCount,
+    setTpCountInBab,
+    updateBabName,
+    updateBabCapaian,
+    updateTpDeskripsi,
+    setUhCount,
+    updateUhConfig,
+    toggleTpInUh,
+    copySubjectStructureToClasses,
+    updateGradeValue,
+    bulkImportMapelGrades,
+    updateAbsensi,
+    bulkImportAbsensi,
+    updateAssessmentTpMapping,
+    saveAnabutSession,
+    syncAnabutToRapor,
+    updateEkskul,
+    bulkImportEkskul,
+    addEkskulItem,
+    updateEkskulMeta,
+    deleteEkskulItem,
+    updateProfilNilai,
+    bulkImportProfil,
+    updateProfilRubrik,
+    addProfilDimensi,
+    deleteProfilDimensi,
+    updateCatatanOverride,
+    approveRaporWali,
+    revokeRaporWali,
+    approveAllClassWali,
+    approveRaporKepsek,
+    revokeRaporKepsek,
+    approveAllClassKepsek,
+    resetToSeedData,
+    importFullData,
+    testCloudConnection,
+    syncPullFromCloud,
+    syncPushToCloud,
+    saveRaporToDrive,
+  };
+
+  return <RaporContext.Provider value={value}>{children}</RaporContext.Provider>;
+}
+
+export function useRapor() {
+  const ctx = useContext(RaporContext);
+  if (!ctx) throw new Error('useRapor must be used inside RaporProvider');
+  return ctx;
+}

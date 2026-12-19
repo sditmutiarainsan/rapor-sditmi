@@ -1,0 +1,739 @@
+import React, { useState, useRef } from 'react';
+import {
+  Settings,
+  School,
+  Cloud,
+  Copy,
+  Check,
+  Download,
+  Upload,
+  RotateCcw,
+  RefreshCw,
+  UploadCloud,
+  DownloadCloud,
+  GitBranch,
+  Globe,
+  Code2,
+  Image as ImageIcon,
+  Eye,
+  EyeOff,
+  Palette,
+  ExternalLink,
+} from 'lucide-react';
+import { useRapor } from '../context/RaporContext';
+import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Modal } from '../components/ui/Modal';
+import { Badge } from '../components/ui/Badge';
+import { PageTransition } from '../components/ui/PageTransition';
+import { DEFAULT_THEME_COLORS, THEME_PRESETS } from '../utils/themeColors';
+import gasScriptSource from '../../apps-script/Code.gs?raw';
+
+export function SettingsPage() {
+  const {
+    data,
+    gasUrl,
+    setGasUrl,
+    gasSecret,
+    setGasSecret,
+    adminPasscode,
+    setAdminPasscode,
+    syncStatus,
+    lastSyncedAt,
+    updateSchool,
+    updateThemeColors,
+    updatePredikatRules,
+    updateGovernanceLocks,
+    testCloudConnection,
+    syncPullFromCloud,
+    syncPushToCloud,
+    resetToSeedData,
+    importFullData,
+    addToast,
+  } = useRapor();
+
+  const [copied, setCopied] = useState(false);
+  const [driveUrlInfo, setDriveUrlInfo] = useState('');
+  const [resetModal, setResetModal] = useState(false);
+  const fileInputRef = useRef(null);
+  const webLogoInputRef = useRef(null);
+  const kopRaporInputRef = useRef(null);
+  const faviconInputRef = useRef(null);
+
+  const { school, predikatRules } = data;
+  const showAnabutInSidebar = data.governanceLocks?.showAnabutInSidebar !== false;
+  const themeColors = { ...DEFAULT_THEME_COLORS, ...(school?.themeColors || {}) };
+
+  const handleImageUpload = (field, e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      addToast('Ukuran gambar maksimal 2 MB agar tersimpan optimal.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      updateSchool({ [field]: String(reader.result) });
+      addToast(
+        field === 'faviconUrl'
+          ? '1. Logo Favicon browser berhasil diperbarui.'
+          : field === 'kopUrl'
+            ? '3. Kop Sekolah (Header Rapor) berhasil diperbarui.'
+            : '2. Logo Dalam Web Rapor berhasil diperbarui.',
+        'success'
+      );
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleDownloadJson = () => {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `backup-erapor-sdit-mi-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast('Backup JSON berhasil diunduh.', 'success');
+  };
+
+  const handleImportJson = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        importFullData(parsed);
+      } catch {
+        addToast('File JSON rusak atau tidak dapat dibaca.', 'error');
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleCopyFullGasCode = () => {
+    navigator.clipboard?.writeText(gasScriptSource);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+    addToast('Seluruh kode apps-script/Code.gs disalin. Tinggal tempel di Google Apps Script!', 'success');
+  };
+
+  const handleDownloadGasFile = () => {
+    const blob = new Blob([gasScriptSource], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Code.gs';
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast('File Code.gs diunduh.', 'success');
+  };
+
+  return (
+    <PageTransition className="space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Identitas Sekolah */}
+        <Card>
+          <CardHeader>
+            <CardTitle icon={School} subtitle="Identitas utama sekolah untuk kop Rapor & sistem">
+              Identitas Sekolah
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Nama Sekolah</label>
+                <input
+                  type="text"
+                  value={school.nama}
+                  onChange={(e) => updateSchool({ nama: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Kepala Sekolah</label>
+                <input
+                  type="text"
+                  value={school.kepalaSekolah}
+                  onChange={(e) => updateSchool({ kepalaSekolah: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Alamat Sekolah</label>
+                <input
+                  type="text"
+                  value={school.alamat}
+                  onChange={(e) => updateSchool({ alamat: e.target.value })}
+                  className="w-full px-3.5 py-2 text-sm border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Passcode Login Admin (`/admin`)
+                </label>
+                <input
+                  type="password"
+                  value={adminPasscode}
+                  onChange={(e) => setAdminPasscode(e.target.value)}
+                  placeholder="Masukkan passcode baru..."
+                  className="w-full px-3.5 py-2 text-sm font-mono border border-slate-200 rounded-xl"
+                />
+                {adminPasscode === 'admin123' && (
+                  <p className="text-[11px] font-bold text-[#A8382B] mt-1">
+                    Peringatan Keamanan: Masih memakai passcode default (admin123). Segera ganti sebelum aplikasi live!
+                  </p>
+                )}
+              </div>
+              <div className="sm:col-span-2 pt-1">
+                <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                  Sumber Narasi Deskripsi Rapor (Pengaturan Superadmin)
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    {
+                      id: 'tp',
+                      title: 'Versi Capaian TP',
+                      desc: 'Narasi rapor diambil dari deskripsi Tujuan Pembelajaran (TP) tertinggi & terendah.',
+                    },
+                    {
+                      id: 'bab',
+                      title: 'Versi Capaian BAB',
+                      desc: 'Narasi rapor diambil dari deskripsi Capaian BAB tertinggi & terendah.',
+                    },
+                  ].map((opt) => {
+                    const active = (school.deskripsiMode || 'tp') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          updateSchool({ deskripsiMode: opt.id });
+                          addToast(`Sumber narasi rapor diubah ke ${opt.title}.`, 'success');
+                        }}
+                        className={`text-left p-3 rounded-xl border transition-all ${
+                          active
+                            ? 'bg-pastel-mint border-primary-500 text-navy-800 shadow-sm'
+                            : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold flex items-center justify-between">
+                          <span>{opt.title}</span>
+                          {active && (
+                            <span className="px-2 py-0.5 rounded-md bg-forest-800 text-white text-[10px]">
+                              Aktif
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{opt.desc}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Pengaturan 3 Aset Identitas Visual: Favicon, Logo Web Rapor & Kop Sekolah */}
+        <Card>
+          <CardHeader>
+            <CardTitle
+              icon={ImageIcon}
+              subtitle="1. Logo Favicon Browser • 2. Logo Dalam Web Rapor • 3. Kop Sekolah (Bagian Paling Atas Lembar Rapor)"
+            >
+              Pengaturan Logo &amp; Kop Sekolah (3 Slot Terpisah)
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+              {[
+                {
+                  field: 'faviconUrl',
+                  title: '1. Logo Favicon',
+                  desc: 'Ikon kecil pada tab browser.',
+                  cardCls: 'border-[#DCEADF] bg-pastel-mint',
+                  borderCls: 'border-[#DCEADF]',
+                  actionCls: 'text-primary-700',
+                  actionLabel: 'Reset',
+                  onReset: () => updateSchool({ faviconUrl: '/logo-sekolah.png' }),
+                  inputRef: faviconInputRef,
+                  btnLabel: 'Upload Favicon',
+                  placeholder: 'Atau URL favicon...',
+                  previewSrc: school.faviconUrl || school.logoUrl || '/logo-sekolah.png',
+                  imgCls: 'w-8 h-8 object-contain',
+                },
+                {
+                  field: 'logoUrl',
+                  title: '2. Logo Web Rapor',
+                  desc: 'Logo di sidebar, portal & verifikasi.',
+                  cardCls: 'border-[#D9E8F0] bg-pastel-sky',
+                  borderCls: 'border-[#D9E8F0]',
+                  actionCls: 'text-cobalt-700',
+                  actionLabel: 'Reset',
+                  onReset: () => updateSchool({ logoUrl: '/logo-sekolah.png' }),
+                  inputRef: webLogoInputRef,
+                  btnLabel: 'Upload Logo Web',
+                  placeholder: 'Atau URL logo web...',
+                  previewSrc: school.logoUrl || '/logo-sekolah.png',
+                  imgCls: 'w-9 h-9 object-contain',
+                },
+                {
+                  field: 'kopUrl',
+                  title: '3. Kop Sekolah',
+                  desc: 'Header paling atas lembar rapor.',
+                  cardCls: 'border-[#EAE1CF] bg-pastel-sand',
+                  borderCls: 'border-[#EAE1CF]',
+                  actionCls: 'text-[#8C6A2E]',
+                  actionLabel: 'Hapus',
+                  onReset: () => updateSchool({ kopUrl: '' }),
+                  inputRef: kopRaporInputRef,
+                  btnLabel: 'Upload Kop Sekolah',
+                  placeholder: 'Atau URL kop sekolah...',
+                  previewSrc: school.kopUrl || '',
+                  imgCls: 'h-10 w-full object-contain',
+                },
+              ].map((slot) => (
+                <div
+                  key={slot.field}
+                  className={`p-3.5 rounded-2xl border ${slot.cardCls} flex flex-col justify-between gap-2.5`}
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 min-h-[20px]">
+                      <span className="text-xs font-extrabold text-navy-800 whitespace-nowrap">
+                        {slot.title}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={slot.onReset}
+                        className={`text-[11px] font-bold hover:underline shrink-0 ${slot.actionCls}`}
+                      >
+                        {slot.actionLabel}
+                      </button>
+                    </div>
+                    <p className="text-[11px] leading-snug text-slate-600 min-h-[30px]">
+                      {slot.desc}
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div
+                      className={`w-full h-14 rounded-xl bg-white border ${slot.borderCls} flex items-center justify-center overflow-hidden px-2`}
+                    >
+                      {slot.previewSrc ? (
+                        <img
+                          src={slot.previewSrc}
+                          alt={`Preview ${slot.title}`}
+                          className={slot.imgCls}
+                        />
+                      ) : (
+                        <span className="text-[10px] text-slate-400 italic text-center">
+                          Belum diunggah (kop teks standar)
+                        </span>
+                      )}
+                    </div>
+
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      icon={Upload}
+                      onClick={() => slot.inputRef.current?.click()}
+                      className="w-full whitespace-nowrap"
+                    >
+                      {slot.btnLabel}
+                    </Button>
+                    <input
+                      ref={slot.inputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleImageUpload(slot.field, e)}
+                      className="hidden"
+                    />
+
+                    <input
+                      type="text"
+                      value={school[slot.field] || ''}
+                      onChange={(e) => updateSchool({ [slot.field]: e.target.value })}
+                      placeholder={slot.placeholder}
+                      className="w-full px-2.5 py-1.5 text-[11px] bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Backend Google Apps Script + Drive */}
+        <Card>
+          <CardHeader>
+            <CardTitle
+              icon={Cloud}
+              subtitle="Sinkronisasi multi-kelas ke Google Sheets & arsipkan PDF Rapor ke Google Drive"
+            >
+              Backend Google Apps Script & Drive
+            </CardTitle>
+            <Badge variant={syncStatus === 'synced' ? 'emerald' : syncStatus === 'error' ? 'rose' : 'slate'}>
+              {syncStatus === 'synced' ? 'Terhubung' : syncStatus === 'syncing' ? 'Sinkronisasi...' : 'Lokal'}
+            </Badge>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                URL Web App Google Apps Script
+              </label>
+              <input
+                type="url"
+                value={gasUrl}
+                onChange={(e) => setGasUrl(e.target.value)}
+                placeholder="https://script.google.com/macros/s/.../exec"
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl"
+              />
+              {lastSyncedAt && (
+                <p className="text-[11px] text-primary-700 mt-1 font-medium">
+                  Sinkronisasi terakhir pada {lastSyncedAt}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                API Secret Google Apps Script (Opsional Keamanan Live)
+              </label>
+              <input
+                type="password"
+                value={gasSecret}
+                onChange={(e) => setGasSecret(e.target.value)}
+                placeholder="Samakan dengan Script Property ERAPOR_API_SECRET di Apps Script..."
+                className="w-full px-3.5 py-2.5 text-xs sm:text-sm font-mono border border-slate-200 rounded-xl"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                icon={RefreshCw}
+                disabled={!gasUrl || syncStatus === 'syncing'}
+                onClick={async () => {
+                  try {
+                    const res = await testCloudConnection();
+                    if (res?.driveFolderUrl) setDriveUrlInfo(res.driveFolderUrl);
+                  } catch {
+                    // handled
+                  }
+                }}
+              >
+                Tes Koneksi
+              </Button>
+              <Button
+                size="sm"
+                variant="soft"
+                icon={DownloadCloud}
+                disabled={!gasUrl || syncStatus === 'syncing'}
+                onClick={syncPullFromCloud}
+              >
+                Tarik dari Sheets
+              </Button>
+              <Button
+                size="sm"
+                variant="primary"
+                icon={UploadCloud}
+                disabled={!gasUrl || syncStatus === 'syncing'}
+                onClick={syncPushToCloud}
+              >
+                Simpan ke Sheets
+              </Button>
+              {driveUrlInfo && (
+                <a
+                  href={driveUrlInfo}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-pastel-mint text-forest-800 border border-[#CDE2D3]"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" /> Buka Folder Drive
+                </a>
+              )}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#F8FBFE] border border-[#E2ECF5] space-y-2.5 text-xs text-slate-600">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-bold text-navy-800 flex items-center gap-1.5">
+                  <Code2 className="w-4 h-4 text-primary-600" />
+                  Setup Backend Google Apps Script (Sheets + Drive):
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button size="xs" variant="soft" icon={copied ? Check : Copy} onClick={handleCopyFullGasCode}>
+                    {copied ? 'Kode Tersalin!' : 'Salin Kode Code.gs'}
+                  </Button>
+                  <Button size="xs" variant="outline" icon={Download} onClick={handleDownloadGasFile}>
+                    Unduh Code.gs
+                  </Button>
+                </div>
+              </div>
+              <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                <li>Buat Google Spreadsheet baru → buka menu <b>Extensions → Apps Script</b>.</li>
+                <li>Klik <b>Salin Kode Code.gs</b> di atas lalu tempel seluruh isinya menggantikan isi editor, kemudian klik <b>Save</b>.</li>
+                <li><i>(Opsional Live Aman)</i> Buka <b>Project Settings → Script Properties</b>, tambah properti <code className="px-1 bg-white rounded border">ERAPOR_API_SECRET</code> lalu samakan dengan kolom API Secret di atas.</li>
+                <li>Klik <b>Deploy → New deployment → Web app</b> (Execute as: <b>Me</b>, Who has access: <b>Anyone</b>), beri izin akses Sheets &amp; Drive, lalu tempel Web App URL di atas dan klik <b>Tes Koneksi</b> &amp; <b>Simpan ke Sheets</b>.</li>
+              </ol>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Pengaturan 3 Warna Tema Aplikasi (Sidebar, Aksen, Kanvas) */}
+        <Card>
+          <CardHeader>
+            <CardTitle
+              icon={Palette}
+              subtitle="Ubah 3 warna utama aplikasi secara dinamis: Sidebar, Aksen Aktif/Tombol, dan Latar Kanvas"
+            >
+              Pengaturan 3 Warna Tema Aplikasi
+            </CardTitle>
+            <Button
+              size="xs"
+              variant="outline"
+              icon={RotateCcw}
+              onClick={() => {
+                updateThemeColors(DEFAULT_THEME_COLORS);
+                addToast('Tema 3 warna dikembalikan ke setelan default.', 'info');
+              }}
+            >
+              Reset Default
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+              {[
+                {
+                  key: 'sidebarBg',
+                  label: '1. Warna Sidebar',
+                  desc: 'Latar panel menu kiri',
+                  val: themeColors.sidebarBg,
+                },
+                {
+                  key: 'accentColor',
+                  label: '2. Warna Aksen',
+                  desc: 'Menu aktif & tombol utama',
+                  val: themeColors.accentColor,
+                },
+                {
+                  key: 'canvasBg',
+                  label: '3. Warna Kanvas',
+                  desc: 'Latar belakang area kerja',
+                  val: themeColors.canvasBg,
+                },
+              ].map((c) => (
+                <div
+                  key={c.key}
+                  className="p-3 rounded-2xl border border-[#DCE5D9] bg-[#F8FAF7] space-y-2"
+                >
+                  <div>
+                    <p className="text-xs font-extrabold text-navy-800">{c.label}</p>
+                    <p className="text-[11px] text-slate-500">{c.desc}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={c.val}
+                      onChange={(e) => updateThemeColors({ [c.key]: e.target.value })}
+                      className="w-10 h-9 rounded-lg border border-slate-200 cursor-pointer bg-white p-0.5 shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={c.val}
+                      onChange={(e) => updateThemeColors({ [c.key]: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg uppercase"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-600">Preset 3 Warna Cepat:</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {THEME_PRESETS.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      updateThemeColors(p.colors);
+                      addToast(`Tema "${p.name}" diterapkan.`, 'success');
+                    }}
+                    className="p-2.5 rounded-xl border border-slate-200 bg-white hover:border-navy-700 text-left space-y-1.5 transition-colors"
+                  >
+                    <div className="flex items-center gap-1">
+                      <span
+                        className="w-5 h-5 rounded-md border border-black/10"
+                        style={{ backgroundColor: p.colors.sidebarBg }}
+                      />
+                      <span
+                        className="w-5 h-5 rounded-md border border-black/10"
+                        style={{ backgroundColor: p.colors.accentColor }}
+                      />
+                      <span
+                        className="w-5 h-5 rounded-md border border-black/10"
+                        style={{ backgroundColor: p.colors.canvasBg }}
+                      />
+                    </div>
+                    <p className="text-[11px] font-extrabold text-navy-800 leading-tight">{p.name}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Aturan Predikat & Backup/Cloudflare */}
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle icon={Settings} subtitle="Batas minimum nilai predikat A, B, C, dan D">
+                Aturan Rentang Predikat
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {predikatRules.map((rule, idx) => (
+                <div
+                  key={rule.huruf}
+                  className="grid grid-cols-12 items-center gap-2.5 p-2.5 rounded-xl bg-[#F8FBFE] border border-[#E2ECF5]"
+                >
+                  <div className="col-span-2 text-center font-extrabold text-primary-700">
+                    {rule.huruf}
+                  </div>
+                  <div className="col-span-4">
+                    <label className="text-[10px] text-slate-400 block">Nilai Min</label>
+                    <input
+                      type="number"
+                      value={rule.min}
+                      onChange={(e) => {
+                        const next = [...predikatRules];
+                        next[idx] = { ...rule, min: Number(e.target.value) || 0 };
+                        updatePredikatRules(next);
+                      }}
+                      className="w-full px-2.5 py-1 text-xs font-bold bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                  <div className="col-span-6">
+                    <label className="text-[10px] text-slate-400 block">Keterangan</label>
+                    <input
+                      type="text"
+                      value={rule.label}
+                      onChange={(e) => {
+                        const next = [...predikatRules];
+                        next[idx] = { ...rule, label: e.target.value };
+                        updatePredikatRules(next);
+                      }}
+                      className="w-full px-2.5 py-1 text-xs font-semibold bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle icon={Globe} subtitle="Backup lokal JSON & deploy Cloudflare Workers via GitHub">
+                Backup Data & Deploy Cloudflare
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-pastel-cream border border-[#EAE1CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold text-navy-800">
+                      Menu Dapur Soal (/anabut) di Sidebar
+                    </span>
+                    <Badge variant={showAnabutInSidebar ? 'emerald' : 'amber'}>
+                      {showAnabutInSidebar ? 'Muncul' : 'Hanya Via Link'}
+                    </Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-600">
+                    Sembunyikan dari sidebar agar guru fokus mengakses via link <code>/anabut</code>.
+                  </p>
+                </div>
+                <Button
+                  size="xs"
+                  variant={showAnabutInSidebar ? 'primary' : 'outline'}
+                  icon={showAnabutInSidebar ? Eye : EyeOff}
+                  onClick={() => {
+                    const nextVal = !showAnabutInSidebar;
+                    updateGovernanceLocks({ showAnabutInSidebar: nextVal });
+                    addToast(
+                      nextVal
+                        ? 'Menu /anabut ditampilkan di sidebar.'
+                        : 'Menu /anabut disembunyikan dari sidebar (akses via link /anabut).',
+                      'info'
+                    );
+                  }}
+                >
+                  {showAnabutInSidebar ? 'Tampil di Sidebar' : 'Tersembunyi'}
+                </Button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" icon={Download} onClick={handleDownloadJson}>
+                  Export Backup JSON
+                </Button>
+                <Button size="sm" variant="outline" icon={Upload} onClick={() => fileInputRef.current?.click()}>
+                  Import JSON
+                </Button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="application/json"
+                  onChange={handleImportJson}
+                  className="hidden"
+                />
+                <Button size="sm" variant="danger" icon={RotateCcw} onClick={() => setResetModal(true)}>
+                  Reset Data Awal
+                </Button>
+              </div>
+              <div className="p-3.5 rounded-2xl bg-primary-50/60 border border-primary-200/70 space-y-1 text-xs text-slate-700">
+                <p className="font-bold text-primary-800 flex items-center gap-1.5">
+                  <GitBranch className="w-4 h-4" /> Siap GitHub & Cloudflare Workers
+                </p>
+                <p>
+                  Konfigurasi <code className="px-1 bg-white rounded border">wrangler.jsonc</code> dan{' '}
+                  <code className="px-1 bg-white rounded border">.github/workflows/deploy-cloudflare.yml</code> tersedia untuk auto-deploy.
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <Modal
+        open={resetModal}
+        onClose={() => setResetModal(false)}
+        title="Reset ke Data Awal?"
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setResetModal(false)}>
+              Batal
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                resetToSeedData();
+                setResetModal(false);
+              }}
+            >
+              Ya, Reset
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">
+          Semua data akan dikembalikan ke kondisi awal kosong siap live (tanpa data siswa atau nilai demo).
+        </p>
+      </Modal>
+    </PageTransition>
+  );
+}
