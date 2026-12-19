@@ -1,38 +1,34 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
-  BookOpenCheck,
   Sparkles,
-  Users,
-  QrCode,
+  HeartHandshake,
+  BookOpenCheck,
   ShieldCheck,
   GraduationCap,
-  HeartHandshake,
   Lightbulb,
-  Globe,
   Phone,
   Mail,
   MapPin,
   Menu,
   X,
   Images,
-  CheckCircle2,
-  CalendarDays,
   Send,
+  Star,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { UserLoginModal } from '../components/auth/UserLoginModal';
 
 const NAV_LINKS = [
   { id: 'beranda', label: 'Beranda' },
-  { id: 'tentang', label: 'Visi & Karakter' },
-  { id: 'program', label: 'Program & Galeri' },
-  { id: 'kontak', label: 'Kontak Sekolah' },
+  { id: 'tentang', label: 'Profil & Visi' },
+  { id: 'program', label: 'Program' },
+  { id: 'kontak', label: 'Hubungi Kami' },
 ];
 
 export function LandingPortalPage() {
   const { data } = useRapor();
-  const { school, academicPeriod } = data;
+  const { school } = data;
   const landing = school?.landingSettings || {};
 
   const [loginOpen, setLoginOpen] = useState(false);
@@ -40,20 +36,20 @@ export function LandingPortalPage() {
   const [prefillId, setPrefillId] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const phoneText = landing.phone || '0878-8962-1110';
+  const phoneText = landing.phone || '087889621110';
   const emailText = landing.email || 'sditmutiarainsan@gmail.com';
   const addressText =
     school?.alamat ||
-    'Perum Villa Mutiara Blok L33 No. 11, Wanasari, Kec. Cibitung, Kab. Bekasi';
+    'Perum Villa Mutiara Blok L33 No. 11, Kel. Wanasari, Kec. Cibitung, Kab. Bekasi, Jawa Barat 17520';
 
   const galleryItems =
     Array.isArray(landing.gallery) && landing.gallery.length
       ? landing.gallery
       : [
-          { title: 'Pembinaan Generasi Qurani', subtitle: 'Religius & Santun', imageUrl: '' },
-          { title: 'Pembelajaran Kurikulum Merdeka', subtitle: 'Bernalar Kritis & Kreatif', imageUrl: '' },
-          { title: 'Pembiasaan Karakter SMART', subtitle: 'Mandiri & Amanah', imageUrl: '' },
-          { title: 'Sinergi Sekolah & Orang Tua', subtitle: 'Terampil & Global', imageUrl: '' },
+          { title: 'Generasi Qurani', subtitle: 'Religius', imageUrl: '' },
+          { title: 'Nilai Islami Terpadu', subtitle: 'Santun & Amanah', imageUrl: '' },
+          { title: 'Kreatif & IPTEK', subtitle: 'Terampil', imageUrl: '' },
+          { title: 'Mitra Orang Tua', subtitle: 'Mandiri', imageUrl: '' },
         ];
 
   const scrollTo = (secId) => {
@@ -72,26 +68,19 @@ export function LandingPortalPage() {
       style={{ backgroundColor: 'var(--theme-canvas)' }}
       className="min-h-screen flex flex-col text-[#111C18]"
     >
-      {/* 1. Top Info Bar */}
+      {/* 1. Top Utility Bar */}
       <div className="bg-white border-b border-[#DCE5D9] text-[11px] text-slate-600">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-semibold">
             <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--theme-sidebar)' }} />
-            <span>
-              Selamat Datang di E-Rapor {school.nama} —{' '}
-              <b>Sekolahnya Bintang Anak Muslim</b>
-            </span>
+            <span>&ldquo;Sekolahnya Bintang Anak Muslim&rdquo;</span>
           </div>
           <div className="flex flex-wrap items-center gap-4 font-semibold">
-            <span className="hidden sm:inline-flex items-center gap-1">
-              <CalendarDays className="w-3.5 h-3.5 text-slate-400" />
-              TA {academicPeriod.tahunAkademik} • Smt {academicPeriod.semester}
-            </span>
             <span className="inline-flex items-center gap-1">
               <Phone className="w-3.5 h-3.5 text-slate-400" />
               {phoneText}
             </span>
-            <span className="hidden md:inline-flex items-center gap-1">
+            <span className="hidden sm:inline-flex items-center gap-1">
               <Mail className="w-3.5 h-3.5 text-slate-400" />
               {emailText}
             </span>
@@ -99,7 +88,7 @@ export function LandingPortalPage() {
         </div>
       </div>
 
-      {/* 2. Main Header Navbar (Horizontal Navigation, No Sidebar) */}
+      {/* 2. Header Navbar (Horizontal Links, No Sidebar) */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#DCE5D9] shadow-sm">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
@@ -108,7 +97,7 @@ export function LandingPortalPage() {
               className="w-10 h-10 rounded-full flex items-center justify-center overflow-hidden shrink-0"
             >
               {school.logoUrl ? (
-                <img src={school.logoUrl} alt="Logo Sekolah" className="w-7 h-7 object-contain" />
+                <img src={school.logoUrl} alt="Logo" className="w-7 h-7 object-contain" />
               ) : (
                 <GraduationCap className="w-5 h-5" />
               )}
@@ -117,8 +106,8 @@ export function LandingPortalPage() {
               <h1 className="text-sm sm:text-base font-extrabold text-navy-800 truncate leading-tight">
                 {school.nama}
               </h1>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
-                Portal E-Rapor Digital
+              <p className="text-[11px] font-semibold text-slate-500 truncate">
+                Cibitung - Bekasi
               </p>
             </div>
           </div>
@@ -144,7 +133,7 @@ export function LandingPortalPage() {
                 backgroundColor: 'var(--theme-sidebar)',
                 color: 'var(--theme-sidebar-fg)',
               }}
-              className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-sm hover:opacity-95 transition-opacity"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-extrabold shadow-sm hover:opacity-95 transition-opacity"
             >
               <span>Masuk Portal</span>
               <ArrowRight className="w-4 h-4" />
@@ -160,9 +149,8 @@ export function LandingPortalPage() {
           </div>
         </div>
 
-        {/* Mobile Dropdown Navigation */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-t border-[#DCE5D9] px-4 py-3 space-y-2">
+          <div className="md:hidden bg-white border-t border-[#DCE5D9] px-4 py-3 space-y-1.5">
             {NAV_LINKS.map((n) => (
               <button
                 key={n.id}
@@ -178,28 +166,27 @@ export function LandingPortalPage() {
       </header>
 
       <main className="flex-1">
-        {/* 3. Hero Section Matching GreenRoots Organic Split Banner */}
+        {/* 3. Hero Section (Curved Organic Split, Concise Copy) */}
         <section id="landing-beranda" className="relative overflow-hidden bg-white border-b border-[#DCE5D9]">
           <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 items-center">
-            {/* Left Copy Column */}
             <div className="lg:col-span-6 px-4 sm:px-8 lg:px-10 py-10 sm:py-14 space-y-5 z-10">
               <p className="text-xs font-extrabold uppercase tracking-widest text-primary-700">
-                {landing.badgeText || 'Sekolahnya Bintang Anak Muslim • Yayasan Nuurut Tauhid'}
+                {landing.badgeText || 'SELAMAT DATANG DI'}
               </p>
 
-              <h2 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold text-navy-800 leading-[1.12] tracking-tight">
-                {landing.heroTitleTop || 'Membina Generasi Insan Kamil'}
+              <h2 className="text-3xl sm:text-4xl lg:text-[44px] font-extrabold text-navy-800 leading-[1.14] tracking-tight">
+                {landing.heroTitleTop || 'Sekolah Dasar Islam Terpadu'}
                 <span
                   style={{ color: 'var(--theme-sidebar)' }}
                   className="block mt-1 italic font-extrabold"
                 >
-                  {landing.heroTitleAccent || 'Santun & Berdaya Saing'}
+                  {landing.heroTitleAccent || 'Mutiara Insan'}
                 </span>
               </h2>
 
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-lg">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md">
                 {landing.heroDesc ||
-                  'Terwujudnya generasi yang bernalar kritis, kreatif, mandiri, dan berwawasan global dengan karakter SMART (Santun, Mandiri, Amanah, Religius, Terampil) serta penilaian Kurikulum Merdeka terpadu.'}
+                  '"Sekolahnya Bintang Anak Muslim" — Portal E-Rapor Digital Guru & Orang Tua.'}
               </p>
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -212,7 +199,7 @@ export function LandingPortalPage() {
                   }}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-extrabold shadow-sm hover:brightness-95 transition-all"
                 >
-                  <span>Masuk Akun Guru &amp; Ortu</span>
+                  <span>Masuk Portal</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
                 <button
@@ -220,15 +207,14 @@ export function LandingPortalPage() {
                   onClick={() => scrollTo('tentang')}
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-xs sm:text-sm font-bold bg-white text-navy-800 border border-[#C8D5C3] hover:bg-[#F5F9F4] transition-colors"
                 >
-                  <span>Profil Sekolah</span>
+                  <span>Profil &amp; Visi</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Right Photo Column with Organic Curved Edge */}
-            <div className="lg:col-span-6 relative min-h-[280px] sm:min-h-[380px] lg:min-h-[430px] flex items-center justify-center overflow-hidden bg-[#E5EDE3]">
-              {/* Curved Separator Strip */}
+            {/* Hero Image with Curved Separator */}
+            <div className="lg:col-span-6 relative min-h-[260px] sm:min-h-[360px] lg:min-h-[410px] flex items-center justify-center overflow-hidden bg-[#E5EDE3]">
               <svg
                 viewBox="0 0 100 400"
                 preserveAspectRatio="none"
@@ -247,30 +233,28 @@ export function LandingPortalPage() {
                 <img
                   src={landing.heroImageUrl}
                   alt={school.nama}
-                  className="w-full h-full object-cover min-h-[280px] sm:min-h-[380px] lg:min-h-[430px]"
+                  className="w-full h-full object-cover min-h-[260px] sm:min-h-[360px] lg:min-h-[410px]"
                 />
               ) : (
-                <div className="p-10 text-center space-y-3 max-w-sm">
+                <div className="p-10 text-center space-y-2.5 max-w-sm">
                   <div
                     style={{
                       backgroundColor: 'var(--theme-sidebar)',
                       color: 'var(--theme-accent)',
                     }}
-                    className="w-20 h-20 rounded-full mx-auto flex items-center justify-center shadow-card"
+                    className="w-18 h-18 p-4 rounded-full mx-auto inline-flex items-center justify-center shadow-card"
                   >
-                    <GraduationCap className="w-10 h-10" />
+                    <GraduationCap className="w-9 h-9" />
                   </div>
-                  <h3 className="text-lg font-extrabold text-navy-800">{school.nama}</h3>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    NPSN 69950310 • Kurikulum Merdeka • Pilar Karakter SMART (Santun, Mandiri, Amanah, Religius, Terampil)
-                  </p>
+                  <h3 className="text-base font-extrabold text-navy-800">{school.nama}</h3>
+                  <p className="text-xs text-slate-600">Cibitung - Bekasi</p>
                 </div>
               )}
             </div>
           </div>
         </section>
 
-        {/* 4. Dark Feature Ribbon Floating Right Under Hero (No Rapor Progress) */}
+        {/* 4. Dark Feature Ribbon (Karakter SMART — Concise, No Rapor Progress) */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 -mt-8 relative z-20">
           <div
             style={{
@@ -281,24 +265,24 @@ export function LandingPortalPage() {
           >
             {[
               {
+                icon: HeartHandshake,
+                title: 'Santun & Amanah',
+                desc: 'Berakhlak baik, sopan, jujur, dan menjaga tanggung jawab.',
+              },
+              {
+                icon: ShieldCheck,
+                title: 'Mandiri',
+                desc: 'Mampu belajar, beribadah, dan bertanggung jawab.',
+              },
+              {
                 icon: BookOpenCheck,
-                title: 'Kurikulum Merdeka',
-                desc: 'Pemetaan BAB, Capaian Pembelajaran & Tujuan Pembelajaran terstruktur.',
+                title: 'Religius',
+                desc: 'Mencintai Al-Qur’an dan membiasakan nilai Islami.',
               },
               {
-                icon: Sparkles,
-                title: 'Karakter SMART',
-                desc: 'Membentuk pribadi Santun, Mandiri, Amanah, Religius, dan Terampil.',
-              },
-              {
-                icon: Users,
-                title: 'Portal Orang Tua',
-                desc: 'Akses informasi akademik ananda serta arsip rapor tiap semester.',
-              },
-              {
-                icon: QrCode,
-                title: 'Validasi QR Resmi',
-                desc: 'Pengesahan elektronik Wali Kelas dan Kepala Sekolah terverifikasi.',
+                icon: Lightbulb,
+                title: 'Terampil',
+                desc: 'Aktif, kreatif, cakap berkomunikasi, dan siap IPTEK.',
               },
             ].map((feat) => {
               const Icon = feat.icon;
@@ -323,88 +307,80 @@ export function LandingPortalPage() {
           </div>
         </section>
 
-        {/* 5. About & Featured Spotlight Section ("Tentang Kami" + Card Box) */}
+        {/* 5. Profil, Visi Utama & Spotlight Portal */}
         <section id="landing-tentang" className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-            {/* Left Copy & SMART Values */}
             <div className="lg:col-span-5 space-y-5">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-wider text-primary-700 inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" /> Visi &amp; Misi Sekolah
+                  <Star className="w-3.5 h-3.5" /> Profil Sekolah
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-800 mt-1.5 leading-tight">
-                  Sekolahnya Bintang Anak Muslim
+                  Visi Utama Sekolah
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed">
-                  Berdiri di bawah naungan Yayasan Nuurut Tauhid sejak 2016, SDIT Mutiara Insan mengintegrasikan nilai-nilai Islami dalam pembelajaran guna mencetak generasi Qurani yang berakhlak mulia dan unggul di bidang ilmu pengetahuan serta teknologi.
+                <p className="text-xs sm:text-sm font-bold italic text-navy-800 mt-3 leading-relaxed">
+                  &ldquo;Terbentuknya Generasi Insan Kamil yang Bernalar Kritis, Kreatif, Mandiri dan Berwawasan Global.&rdquo;
                 </p>
               </div>
 
-              <div className="space-y-3.5">
+              <div className="space-y-3">
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-full bg-white border border-[#DCE5D9] flex items-center justify-center shrink-0 text-primary-700">
-                    <HeartHandshake className="w-5 h-5" />
+                    <BookOpenCheck className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-extrabold text-navy-800">
-                      Generasi Qurani &amp; Berakhlak Mulia
+                      Generasi Qurani &amp; Islami
                     </h4>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      Membiasakan ibadah harian, adab santun, kejujuran, kedisiplinan, dan tanggung jawab.
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Mengintegrasikan nilai Islami serta pembiasaan akhlak jujur dan peduli.
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-full bg-white border border-[#DCE5D9] flex items-center justify-center shrink-0 text-primary-700">
-                    <Lightbulb className="w-5 h-5" />
+                    <GraduationCap className="w-5 h-5" />
                   </div>
                   <div>
                     <h4 className="text-xs sm:text-sm font-extrabold text-navy-800">
-                      Kreatif, Kritis &amp; Berwawasan Global
+                      Yayasan Nuurut Tauhid
                     </h4>
-                    <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
-                      Pembelajaran aktif Kurikulum Merdeka untuk mengasah bakat, literasi, numerasi, dan penguasaan IPTEK.
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Satuan pendidikan SDIT Cibitung berdiri sejak 2016 sebagai mitra masyarakat.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => openLoginWith('')}
-                  style={{
-                    backgroundColor: 'var(--theme-sidebar)',
-                    color: 'var(--theme-sidebar-fg)',
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95"
-                >
-                  <span>Akses Portal E-Rapor</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => openLoginWith('')}
+                style={{
+                  backgroundColor: 'var(--theme-sidebar)',
+                  color: 'var(--theme-sidebar-fg)',
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold shadow-sm hover:opacity-95"
+              >
+                <span>Masuk Portal E-Rapor</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
 
-            {/* Right Framed Spotlight Card */}
             <div className="lg:col-span-7">
               <div className="rounded-2xl bg-[#E4EDE2] border border-[#D4E1D1] p-4 sm:p-5 space-y-4 shadow-card">
                 <div className="h-52 sm:h-64 rounded-2xl overflow-hidden bg-white border border-[#D4E1D1] flex items-center justify-center">
                   {landing.loginImageUrl || landing.heroImageUrl ? (
                     <img
                       src={landing.loginImageUrl || landing.heroImageUrl}
-                      alt={`Kegiatan ${school.nama}`}
+                      alt={school.nama}
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <div className="text-center p-6 space-y-2">
-                      <Globe className="w-10 h-10 text-primary-600 mx-auto" />
-                      <p className="text-sm font-extrabold text-navy-800">
-                        SDIT Mutiara Insan — Cibitung, Bekasi
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Sinergi pendidik dan orang tua dalam mendampingi tumbuh kembang anak muslim.
-                      </p>
+                    <div className="text-center p-6 space-y-1.5">
+                      <GraduationCap className="w-10 h-10 text-primary-600 mx-auto" />
+                      <p className="text-sm font-extrabold text-navy-800">{school.nama}</p>
+                      <p className="text-xs text-slate-500">&ldquo;Sekolahnya Bintang Anak Muslim&rdquo;</p>
                     </div>
                   )}
                 </div>
@@ -412,18 +388,15 @@ export function LandingPortalPage() {
                 <div className="px-1 space-y-3">
                   <div>
                     <p className="text-[11px] font-extrabold uppercase tracking-wider text-primary-700">
-                      Portal Terpadu Sekolah
+                      Portal Akademik
                     </p>
                     <h3 className="text-base sm:text-lg font-extrabold text-navy-800 mt-0.5">
-                      Satu Pintu untuk Guru, Kepala Sekolah &amp; Wali Murid
+                      Akses Nilai &amp; Rapor Digital
                     </h3>
-                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      Setiap guru, pimpinan sekolah, dan orang tua memiliki akun masing-masing menggunakan username atau email yang telah didaftarkan sekolah.
-                    </p>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-white/80 border border-dashed border-[#A8BE9F] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-start gap-3">
+                  <div className="p-4 rounded-xl bg-white/85 border border-dashed border-[#A8BE9F] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
                       <div
                         style={{
                           backgroundColor: 'var(--theme-accent)',
@@ -435,10 +408,10 @@ export function LandingPortalPage() {
                       </div>
                       <div>
                         <p className="text-xs font-extrabold text-navy-800">
-                          Mulai Masuk ke Akun Anda
+                          Login Guru, Kepala Sekolah &amp; Orang Tua
                         </p>
                         <p className="text-[11px] text-slate-600">
-                          Gunakan username/email &amp; password resmi (tersedia reset via email jika lupa).
+                          Masuk menggunakan username atau email &amp; password Anda.
                         </p>
                       </div>
                     </div>
@@ -447,7 +420,7 @@ export function LandingPortalPage() {
                       onClick={() => openLoginWith('')}
                       className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy-800 hover:underline shrink-0"
                     >
-                      <span>Masuk Sekarang</span>
+                      <span>Masuk</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -457,15 +430,15 @@ export function LandingPortalPage() {
           </div>
         </section>
 
-        {/* 6. 4-Card Services / Programs Grid ("Program & Ekosistem Sekolah") */}
+        {/* 6. 4-Card Showcase Matching Image */}
         <section id="landing-program" className="bg-white border-y border-[#DCE5D9] py-12 sm:py-16">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-8">
-            <div className="text-center max-w-2xl mx-auto space-y-1.5">
+            <div className="text-center max-w-xl mx-auto space-y-1">
               <p className="text-xs font-extrabold uppercase tracking-wider text-primary-700 inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Layanan &amp; Pilar Unggulan
+                <Sparkles className="w-3.5 h-3.5" /> Misi &amp; Fokus Pendidikan
               </p>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-navy-800">
-                Program &amp; Galeri Sekolah
+                Program Sekolah
               </h2>
             </div>
 
@@ -486,7 +459,6 @@ export function LandingPortalPage() {
                       ) : (
                         <Images className="w-9 h-9 text-slate-400" />
                       )}
-                      {/* Overlapping Circular Icon Badge matching GreenRoots reference */}
                       <div
                         style={{
                           backgroundColor: 'var(--theme-accent)',
@@ -498,20 +470,16 @@ export function LandingPortalPage() {
                       </div>
                     </div>
 
-                    <div className="pt-6 px-4 pb-3 space-y-1.5">
+                    <div className="pt-6 px-4 pb-3 space-y-1">
                       <span className="text-[10px] font-extrabold uppercase tracking-wider text-primary-700">
-                        {card.subtitle || 'Program Sekolah'}
+                        {card.subtitle || 'Program'}
                       </span>
                       <h3 className="text-sm font-extrabold text-navy-800">{card.title}</h3>
                       <p className="text-xs text-slate-600 leading-relaxed">
-                        {idx === 0 &&
-                          'Pembinaan tahfidz, adab harian, dan pembiasaan ibadah sesuai tuntunan Qurani.'}
-                        {idx === 1 &&
-                          'Penilaian formatif, sumatif, dan analisis butir soal terstruktur per tujuan pembelajaran.'}
-                        {idx === 2 &&
-                          'Penguatan 5 pilar karakter SMART dalam kegiatan intra dan ekstrakurikuler.'}
-                        {idx === 3 &&
-                          'Kolaborasi transparan antara guru dan wali murid melalui rapor digital resmi.'}
+                        {idx === 0 && 'Membina dan mewujudkan generasi Qurani.'}
+                        {idx === 1 && 'Mengintegrasikan nilai Islami dalam pembelajaran.'}
+                        {idx === 2 && 'Siswa kreatif, inovatif, serta siap IPTEK.'}
+                        {idx === 3 && 'Citra positif sekolah sebagai mitra masyarakat.'}
                       </p>
                     </div>
                   </div>
@@ -522,7 +490,7 @@ export function LandingPortalPage() {
                       onClick={() => openLoginWith('')}
                       className="inline-flex items-center gap-1.5 text-xs font-extrabold text-navy-800 hover:text-primary-700"
                     >
-                      <span>Akses Portal</span>
+                      <span>Masuk Portal</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -532,7 +500,7 @@ export function LandingPortalPage() {
           </div>
         </section>
 
-        {/* 7. Bottom Quick-Access Banner (Matching GreenRoots Newsletter CTA Bar) */}
+        {/* 7. Accent Quick Login CTA Bar */}
         <section className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
           <form
             onSubmit={(e) => {
@@ -557,20 +525,20 @@ export function LandingPortalPage() {
               </div>
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold leading-tight">
-                  Siap Masuk ke Dashboard Penilaian atau Rapor Ananda?
+                  Akses Cepat Akun E-Rapor
                 </h3>
                 <p className="text-xs opacity-85 mt-0.5">
-                  Ketik username atau email akun Anda untuk langsung membuka form login.
+                  Masukkan username atau email Anda untuk masuk.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white rounded-xl p-1.5 border border-black/10 lg:min-w-[380px]">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 bg-white rounded-xl p-1.5 border border-black/10 lg:min-w-[360px]">
               <input
                 type="text"
                 value={quickId}
                 onChange={(e) => setQuickId(e.target.value)}
-                placeholder="Masukkan username atau email..."
+                placeholder="Username atau email..."
                 className="flex-1 px-3 py-2 text-xs sm:text-sm text-navy-800 bg-transparent focus:outline-none"
               />
               <button
@@ -581,7 +549,7 @@ export function LandingPortalPage() {
                 }}
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-xs font-extrabold hover:opacity-95 shrink-0"
               >
-                <span>Lanjut Login</span>
+                <span>Masuk</span>
                 <Send className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -589,16 +557,15 @@ export function LandingPortalPage() {
         </section>
       </main>
 
-      {/* 8. Multi-Column Dark Footer Matching Image Reference */}
+      {/* 8. Concise Dark Footer */}
       <footer
         id="landing-kontak"
         style={{ backgroundColor: 'var(--theme-sidebar)', color: 'var(--theme-sidebar-fg)' }}
-        className="pt-12 pb-6 px-4 sm:px-6"
+        className="pt-10 pb-6 px-4 sm:px-6"
       >
-        <div className="max-w-7xl mx-auto space-y-8">
+        <div className="max-w-7xl mx-auto space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 text-xs">
-            {/* Brand Summary */}
-            <div className="lg:col-span-4 space-y-3">
+            <div className="lg:col-span-5 space-y-2.5">
               <div className="flex items-center gap-2.5">
                 <div
                   style={{ backgroundColor: 'var(--theme-accent)', color: 'var(--theme-accent-fg)' }}
@@ -612,18 +579,17 @@ export function LandingPortalPage() {
                 </div>
                 <div>
                   <h4 className="text-sm font-extrabold text-white">{school.nama}</h4>
-                  <p className="text-[11px] text-white/70">Sekolahnya Bintang Anak Muslim</p>
+                  <p className="text-[11px] text-white/70">Cibitung - Bekasi</p>
                 </div>
               </div>
               <p className="text-white/75 leading-relaxed max-w-sm">
-                Yayasan Nuurut Tauhid • NPSN 69950310. Membentuk generasi Insan Kamil berkarakter SMART yang santun, mandiri, amanah, religius, dan terampil.
+                &ldquo;Sekolahnya Bintang Anak Muslim&rdquo; — Yayasan Nuurut Tauhid.
               </p>
             </div>
 
-            {/* Links Col 1 */}
-            <div className="lg:col-span-2 space-y-2.5">
+            <div className="lg:col-span-2 space-y-2">
               <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
-                Navigasi
+                Menu
               </h5>
               <ul className="space-y-1.5 text-white/75">
                 {NAV_LINKS.map((n) => (
@@ -640,40 +606,22 @@ export function LandingPortalPage() {
               </ul>
             </div>
 
-            {/* Links Col 2 */}
-            <div className="lg:col-span-3 space-y-2.5">
+            <div className="lg:col-span-2 space-y-2">
               <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
-                Pilar Karakter SMART
+                Web Sekolah
               </h5>
-              <ul className="space-y-1.5 text-white/75">
-                <li className="inline-flex items-center gap-1.5 w-full">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
-                  Santun &amp; Amanah dalam Adab
-                </li>
-                <li className="inline-flex items-center gap-1.5 w-full">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
-                  Mandiri &amp; Terampil Berkarya
-                </li>
-                <li className="inline-flex items-center gap-1.5 w-full">
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--theme-accent)' }} />
-                  Religius Berlandaskan Al-Qur&apos;an
-                </li>
-                <li>
-                  <a
-                    href="https://www.sditmutiarainsan.sch.id/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-bold underline hover:text-white"
-                    style={{ color: 'var(--theme-accent)' }}
-                  >
-                    Website Resmi: sditmutiarainsan.sch.id ↗
-                  </a>
-                </li>
-              </ul>
+              <a
+                href="https://www.sditmutiarainsan.sch.id/"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-block font-bold underline hover:text-white"
+                style={{ color: 'var(--theme-accent)' }}
+              >
+                sditmutiarainsan.sch.id ↗
+              </a>
             </div>
 
-            {/* Contact Col */}
-            <div className="lg:col-span-3 space-y-2.5">
+            <div className="lg:col-span-3 space-y-2">
               <h5 className="font-extrabold text-white uppercase tracking-wider text-[11px]">
                 Hubungi Kami
               </h5>
@@ -695,7 +643,7 @@ export function LandingPortalPage() {
           </div>
 
           <div className="pt-5 border-t border-white/15 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-white/65">
-            <span>© {new Date().getFullYear()} {school.nama}. Seluruh hak cipta dilindungi.</span>
+            <span>© {new Date().getFullYear()} {school.nama}. Hak Cipta Dilindungi Undang-Undang.</span>
             <span>E-Rapor Kurikulum Merdeka</span>
           </div>
         </div>

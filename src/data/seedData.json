@@ -1,7 +1,7 @@
 {
   "school": {
     "nama": "SDIT Mutiara Insan",
-    "alamat": "Perum Villa Mutiara Blok L33 No. 11",
+    "alamat": "Perum Villa Mutiara Blok L33 No. 11, Kel. Wanasari, Kec. Cibitung, Kab. Bekasi, Jawa Barat 17520",
     "kecamatan": "Kec. Cibitung",
     "kabupaten": "Kab. Bekasi",
     "provinsi": "Prov. Jawa Barat",
@@ -17,19 +17,19 @@
       "canvasBg": "#EFF4EE"
     },
     "landingSettings": {
-      "badgeText": "Sekolahnya Bintang Anak Muslim • Yayasan Nuurut Tauhid",
-      "heroTitleTop": "Membina Generasi Insan Kamil",
-      "heroTitleAccent": "Santun & Berdaya Saing",
-      "heroDesc": "Terwujudnya generasi yang bernalar kritis, kreatif, mandiri, dan berwawasan global dengan karakter SMART (Santun, Mandiri, Amanah, Religius, Terampil) serta penilaian Kurikulum Merdeka terpadu.",
+      "badgeText": "SELAMAT DATANG DI",
+      "heroTitleTop": "Sekolah Dasar Islam Terpadu",
+      "heroTitleAccent": "Mutiara Insan",
+      "heroDesc": "\"Sekolahnya Bintang Anak Muslim\" — Portal E-Rapor Digital Guru & Orang Tua.",
       "heroImageUrl": "",
       "loginImageUrl": "",
-      "phone": "0878-8962-1110",
+      "phone": "087889621110",
       "email": "sditmutiarainsan@gmail.com",
       "gallery": [
-        { "title": "Pembinaan Generasi Qurani", "subtitle": "Religius & Santun", "imageUrl": "" },
-        { "title": "Pembelajaran Kurikulum Merdeka", "subtitle": "Bernalar Kritis & Kreatif", "imageUrl": "" },
-        { "title": "Pembiasaan Karakter SMART", "subtitle": "Mandiri & Amanah", "imageUrl": "" },
-        { "title": "Sinergi Sekolah & Orang Tua", "subtitle": "Terampil & Global", "imageUrl": "" }
+        { "title": "Generasi Qurani", "subtitle": "Religius", "imageUrl": "" },
+        { "title": "Nilai Islami Terpadu", "subtitle": "Santun & Amanah", "imageUrl": "" },
+        { "title": "Kreatif & IPTEK", "subtitle": "Terampil", "imageUrl": "" },
+        { "title": "Mitra Orang Tua", "subtitle": "Mandiri", "imageUrl": "" }
       ]
     }
   },
