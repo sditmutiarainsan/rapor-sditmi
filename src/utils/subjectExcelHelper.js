@@ -155,9 +155,11 @@ export function parseClassSubjectsWorkbookBuffer(arrayBuffer) {
   const sheetName =
     wb.SheetNames.find((n) => n.toUpperCase().includes('MAPEL')) || wb.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
-  const headerIdx = rows.findIndex(
-    (r) => String(r[0] || '').trim().toUpperCase().includes('KELAS')
-  );
+  const headerIdx = rows.findIndex((r) => {
+    const c0 = String(r[0] || '').trim().toUpperCase();
+    const c1 = String(r[1] || '').trim().toUpperCase();
+    return !c0.startsWith('PETUNJUK') && c0.includes('KELAS') && c1.includes('KODE');
+  });
   const startIdx = headerIdx >= 0 ? headerIdx + 1 : 2;
 
   const parsed = [];

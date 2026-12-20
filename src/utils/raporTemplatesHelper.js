@@ -109,6 +109,8 @@ function findCol(lowerHeaders, candidates) {
 
 function findHeaderRowIndex(matrix, requiredCandidates = ['nama']) {
   for (let i = 0; i < Math.min(10, matrix.length); i++) {
+    const firstCell = String(matrix[i]?.[0] || '').trim().toUpperCase();
+    if (firstCell.startsWith('PETUNJUK')) continue;
     const lh = (matrix[i] || []).map((c) => String(c || '').trim().toLowerCase());
     if (requiredCandidates.every((kw) => lh.some((h) => h === kw || h.includes(kw)))) {
       return i;
