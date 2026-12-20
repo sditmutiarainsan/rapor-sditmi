@@ -229,11 +229,11 @@ export function SettingsPage({ sectionTab = 'pengaturan_tampilan', onNavigate })
                   borderCls: 'border-[#DCEADF]',
                   actionCls: 'text-primary-700',
                   actionLabel: 'Reset',
-                  onReset: () => updateSchool({ faviconUrl: '/logo-sekolah.png' }),
+                  onReset: () => updateSchool({ faviconUrl: '/favicon.png' }),
                   inputRef: faviconInputRef,
                   btnLabel: 'Upload Favicon',
                   placeholder: 'Atau URL favicon...',
-                  previewSrc: school.faviconUrl || school.logoUrl || '/logo-sekolah.png',
+                  previewSrc: school.faviconUrl || '/favicon.png',
                   imgCls: 'w-8 h-8 object-contain',
                 },
                 {

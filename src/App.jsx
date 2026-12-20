@@ -49,13 +49,13 @@ function AppShell() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState(false);
 
-  // Sync browser favicon dynamically from Superadmin school settings
+  // Sync browser favicon dynamically from Superadmin school settings (default /favicon.png)
   useEffect(() => {
     const link = document.getElementById('app-favicon');
-    if (link && (data.school?.faviconUrl || data.school?.logoUrl)) {
-      link.setAttribute('href', data.school.faviconUrl || data.school.logoUrl);
+    if (link) {
+      link.setAttribute('href', data.school?.faviconUrl || '/favicon.png');
     }
-  }, [data.school?.faviconUrl, data.school?.logoUrl]);
+  }, [data.school?.faviconUrl]);
 
   // Ensure activeTab is always allowed for the current role (or when bypassing)
   useEffect(() => {
