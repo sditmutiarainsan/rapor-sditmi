@@ -16,6 +16,7 @@ import {
   ArrowRight,
   UserCheck,
   UserX,
+  Search,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -55,6 +56,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
     toggleUserStatus,
     deleteUser,
     resetUserPasswordManual,
+    upsertParentAccountForStudent,
     bulkImportAccounts,
     assignWaliKelas,
     assignGuruMapel,
@@ -72,6 +74,10 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
   const [newClassForm, setNewClassForm] = useState({ nama: '', tingkat: 1, fase: 'A' });
   const [userModal, setUserModal] = useState(false);
   const [userFilter, setUserFilter] = useState('ALL'); // 'ALL' | 'staff' | 'orang_tua'
+  const [userSearch, setUserSearch] = useState('');
+  const [parentClassFilter, setParentClassFilter] = useState('ALL');
+  const [parentAccModal, setParentAccModal] = useState(null);
+  const [showParentPw, setShowParentPw] = useState(false);
   const [showCreatePw, setShowCreatePw] = useState(false);
   const [resetPwUser, setResetPwUser] = useState(null);
   const [resetPwValue, setResetPwValue] = useState('');
@@ -282,6 +288,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
     startBypass(u);
     if (u.role === 'guru_mapel') onNavigate('guru_mapel_panel');
     else if (u.role === 'kepala_sekolah') onNavigate('monitoring');
+    else if (u.role === 'orang_tua') onNavigate('orang_tua_portal');
     else onNavigate('dashboard');
   };
 
@@ -853,123 +860,353 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="inline-flex bg-[#F4F7F3] p-1 rounded-xl border border-[#DCE5D9]">
-            {[
-              { id: 'ALL', label: `Semua (${data.users.length})` },
-              {
-                id: 'staff',
-                label: `Guru & Pimpinan (${data.users.filter((u) => u.role !== 'orang_tua').length})`,
-              },
-              {
-                id: 'orang_tua',
-                label: `Orang Tua (${data.users.filter((u) => u.role === 'orang_tua').length})`,
-              },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setUserFilter(t.id)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  userFilter === t.id ? 'bg-white text-navy-800 shadow-sm' : 'text-slate-500'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {data.users
-              .filter((u) => {
-                if (userFilter === 'staff') return u.role !== 'orang_tua';
-                if (userFilter === 'orang_tua') return u.role === 'orang_tua';
-                return true;
-              })
-              .map((u) => {
-                const isNonAktif = u.status === 'nonaktif';
-                return (
-                <div
-                  key={u.id}
-                  className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 ${
-                    isNonAktif ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="inline-flex bg-[#F4F7F3] p-1 rounded-xl border border-[#DCE5D9] self-start">
+              {[
+                { id: 'ALL', label: `Semua (${data.users.length})` },
+                {
+                  id: 'staff',
+                  label: `Guru & Pimpinan (${data.users.filter((u) => u.role !== 'orang_tua').length})`,
+                },
+                {
+                  id: 'orang_tua',
+                  label: `Orang Tua (${data.students.filter((s) => s.status !== 'nonaktif').length})`,
+                },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setUserFilter(t.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                    userFilter === t.id ? 'bg-white text-navy-800 shadow-sm' : 'text-slate-500'
                   }`}
                 >
-                  <div className="min-w-0 space-y-0.5">
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full md:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder={
+                  userFilter === 'orang_tua'
+                    ? 'Cari nama siswa, NIS, username, email...'
+                    : 'Cari nama, username, email...'
+                }
+                className="w-full pl-9 pr-3.5 py-2 text-xs bg-white border border-[#DCE5D9] rounded-xl focus:outline-none focus:ring-2 focus:ring-primary-500/30"
+              />
+            </div>
+          </div>
+
+          {userFilter === 'orang_tua' ? (
+            (() => {
+              const activeStudents = data.students.filter((s) => s.status !== 'nonaktif');
+              const parentAccByStudent = new Map(
+                data.users
+                  .filter((u) => u.role === 'orang_tua' && u.studentId)
+                  .map((u) => [u.studentId, u])
+              );
+              const q = userSearch.trim().toLowerCase();
+              const filteredParentRows = activeStudents
+                .filter((st) => parentClassFilter === 'ALL' || st.classId === parentClassFilter)
+                .map((st) => ({
+                  student: st,
+                  account: parentAccByStudent.get(st.id) || null,
+                }))
+                .filter(({ student, account }) => {
+                  if (!q) return true;
+                  return (
+                    (student.nama || '').toLowerCase().includes(q) ||
+                    (student.nis || '').toLowerCase().includes(q) ||
+                    (student.nisn || '').toLowerCase().includes(q) ||
+                    (account?.username || '').toLowerCase().includes(q) ||
+                    (account?.email || '').toLowerCase().includes(q)
+                  );
+                });
+
+              const missingAccounts = filteredParentRows.filter((r) => !r.account);
+
+              const handleGenerateMissingParents = () => {
+                if (!missingAccounts.length) return;
+                const accounts = missingAccounts.map(({ student }) => ({
+                  role: 'orang_tua',
+                  studentId: student.id,
+                  classId: student.classId,
+                  nama: student.nama,
+                  jabatan: `Orang Tua / Siswa • ${student.classId}`,
+                  username: `ortu.${student.nis || student.nisn || student.id.replace(/[^a-zA-Z0-9]/g, '')}`,
+                  email: '',
+                  password: '123456',
+                  status: 'aktif',
+                }));
+                bulkImportAccounts({ accounts });
+              };
+
+              return (
+                <div className="space-y-4">
+                  {/* Filter Per Kelas + Semua + Tombol Generate Otomatis */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-[#F8FAF7] border border-[#DCE5D9]">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Badge
-                        variant={
-                          u.role === 'superadmin'
-                            ? 'emerald'
-                            : u.role === 'kepala_sekolah'
-                              ? 'sky'
-                              : u.role === 'guru_mapel'
-                                ? 'violet'
-                                : 'amber'
-                        }
+                      <button
+                        type="button"
+                        onClick={() => setParentClassFilter('ALL')}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                          parentClassFilter === 'ALL'
+                            ? 'bg-[#14261C] text-white border-[#14261C]'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
                       >
-                        {u.jabatan}
-                      </Badge>
-                      {u.role !== 'superadmin' && (
-                        <Badge variant={isNonAktif ? 'rose' : 'emerald'}>
-                          {isNonAktif ? 'Nonaktif' : 'Aktif'}
+                        Semua Kelas ({activeStudents.length})
+                      </button>
+                      {data.classes.map((cls) => {
+                        const cnt = activeStudents.filter((s) => s.classId === cls.id).length;
+                        const active = parentClassFilter === cls.id;
+                        return (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            onClick={() => setParentClassFilter(cls.id)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                              active
+                                ? 'bg-[#14261C] text-white border-[#14261C]'
+                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                            }`}
+                          >
+                            {cls.nama} ({cnt})
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {missingAccounts.length > 0 && (
+                      <Button
+                        size="xs"
+                        variant="primary"
+                        icon={UserPlus}
+                        onClick={handleGenerateMissingParents}
+                      >
+                        Buat Akun Otomatis ({missingAccounts.length})
+                      </Button>
+                    )}
+                  </div>
+
+                  {filteredParentRows.length === 0 ? (
+                    <div className="p-6 text-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
+                      {activeStudents.length === 0
+                        ? 'Belum ada data siswa. Import atau tambahkan data siswa di Langkah 1 terlebih dahulu.'
+                        : 'Tidak ada data akun orang tua yang cocok dengan filter / pencarian.'}
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {filteredParentRows.map(({ student, account }) => {
+                        const isNonAktif = account?.status === 'nonaktif';
+                        return (
+                          <div
+                            key={student.id}
+                            className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                              !account
+                                ? 'border-amber-200 bg-amber-50/30'
+                                : isNonAktif
+                                  ? 'border-rose-200 bg-rose-50/40'
+                                  : 'border-slate-200 bg-white'
+                            }`}
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge variant="sky">{student.classId}</Badge>
+                                {account ? (
+                                  <Badge variant={isNonAktif ? 'rose' : 'emerald'}>
+                                    {isNonAktif ? 'Akun Nonaktif' : 'Akun Aktif'}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="amber">Belum Ada Akun</Badge>
+                                )}
+                              </div>
+                              <p className="text-xs font-extrabold text-navy-800 truncate">
+                                {student.nama}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                NIS: {student.nis || '-'} • NISN: {student.nisn || '-'}
+                              </p>
+                              {account ? (
+                                <p className="text-[11px] font-semibold text-forest-800 truncate">
+                                  @{account.username || '-'} {account.email ? `• ${account.email}` : ''}
+                                </p>
+                              ) : (
+                                <p className="text-[11px] text-amber-700 italic">
+                                  Klik Atur Akun atau Buat Otomatis di atas.
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center justify-end gap-1">
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                icon={KeyRound}
+                                onClick={() => {
+                                  setShowParentPw(false);
+                                  setParentAccModal({
+                                    student,
+                                    username:
+                                      account?.username ||
+                                      `ortu.${student.nis || student.nisn || student.no}`,
+                                    email: account?.email || '',
+                                    password: account?.password || '123456',
+                                  });
+                                }}
+                              >
+                                {account ? 'Edit Akun' : 'Buat Akun'}
+                              </Button>
+                              {account && (
+                                <>
+                                  <Button
+                                    size="xs"
+                                    variant="outline"
+                                    icon={isNonAktif ? UserCheck : UserX}
+                                    onClick={() =>
+                                      toggleUserStatus(
+                                        account.id,
+                                        isNonAktif ? 'aktif' : 'nonaktif'
+                                      )
+                                    }
+                                  >
+                                    {isNonAktif ? 'Aktifkan' : 'Nonaktif'}
+                                  </Button>
+                                  {!isNonAktif && (
+                                    <Button
+                                      size="xs"
+                                      variant="soft"
+                                      onClick={() => handleBypassUser(account)}
+                                    >
+                                      Bypass
+                                    </Button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteUser(account.id)}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                    title="Hapus akun orang tua"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {data.users
+                .filter((u) => {
+                  if (userFilter === 'staff' && u.role === 'orang_tua') return false;
+                  const q = userSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (u.nama || '').toLowerCase().includes(q) ||
+                    (u.username || '').toLowerCase().includes(q) ||
+                    (u.email || '').toLowerCase().includes(q) ||
+                    (u.jabatan || '').toLowerCase().includes(q)
+                  );
+                })
+                .map((u) => {
+                  const isNonAktif = u.status === 'nonaktif';
+                  return (
+                  <div
+                    key={u.id}
+                    className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                      isNonAktif ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge
+                          variant={
+                            u.role === 'superadmin'
+                              ? 'emerald'
+                              : u.role === 'kepala_sekolah'
+                                ? 'sky'
+                                : u.role === 'guru_mapel'
+                                  ? 'violet'
+                                  : 'amber'
+                          }
+                        >
+                          {u.jabatan}
                         </Badge>
+                        {u.role !== 'superadmin' && (
+                          <Badge variant={isNonAktif ? 'rose' : 'emerald'}>
+                            {isNonAktif ? 'Nonaktif' : 'Aktif'}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs font-bold text-slate-800 truncate pt-0.5">{u.nama}</p>
+                      {u.role !== 'superadmin' && (
+                        <p className="text-[11px] text-slate-500 truncate">
+                          @{u.username || '-'} {u.email ? `• ${u.email}` : ''}
+                        </p>
                       )}
                     </div>
-                    <p className="text-xs font-bold text-slate-800 truncate pt-0.5">{u.nama}</p>
-                    {u.role !== 'superadmin' && (
-                      <p className="text-[11px] text-slate-500 truncate">
-                        @{u.username || '-'} {u.email ? `• ${u.email}` : ''}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-end gap-1">
-                    {u.role !== 'superadmin' && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          icon={isNonAktif ? UserCheck : UserX}
-                          onClick={() =>
-                            toggleUserStatus(u.id, isNonAktif ? 'aktif' : 'nonaktif')
-                          }
-                          title={isNonAktif ? 'Aktifkan akun guru/pengguna' : 'Nonaktifkan akun guru/pengguna'}
-                        >
-                          {isNonAktif ? 'Aktifkan' : 'Nonaktif'}
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          icon={KeyRound}
-                          onClick={() => {
-                            setResetPwUser(u);
-                            setResetPwValue('');
-                            setShowResetPw(false);
-                          }}
-                          title="Reset Password Manual"
-                        >
-                          PW
-                        </Button>
-                        {!isNonAktif && (
-                          <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
-                            Bypass
+                    <div className="flex flex-wrap items-center justify-end gap-1">
+                      {u.role !== 'superadmin' && (
+                        <>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            icon={isNonAktif ? UserCheck : UserX}
+                            onClick={() =>
+                              toggleUserStatus(u.id, isNonAktif ? 'aktif' : 'nonaktif')
+                            }
+                            title={isNonAktif ? 'Aktifkan akun guru/pengguna' : 'Nonaktifkan akun guru/pengguna'}
+                          >
+                            {isNonAktif ? 'Aktifkan' : 'Nonaktif'}
                           </Button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => deleteUser(u.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            icon={KeyRound}
+                            onClick={() => {
+                              setResetPwUser(u);
+                              setResetPwValue('');
+                              setShowResetPw(false);
+                            }}
+                            title="Reset Password Manual"
+                          >
+                            PW
+                          </Button>
+                          {!isNonAktif && (
+                            <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
+                              Bypass
+                            </Button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => deleteUser(u.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );})}
-          </div>
+                );})}
+            </div>
+          )}
         </CardContent>
       </Card>
 
+      {userFilter !== 'orang_tua' && (
+      <>
       {/* Pemetaan Wali Kelas per Rombel */}
       <Card>
         <CardHeader>
@@ -1132,6 +1369,8 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
           )}
         </CardContent>
       </Card>
+      </>
+      )}
       </div>
       )}
 
@@ -1350,6 +1589,88 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
             </button>
           </div>
         </div>
+      </Modal>
+      {/* Modal Buat / Edit Akun Orang Tua */}
+      <Modal
+        open={Boolean(parentAccModal)}
+        onClose={() => setParentAccModal(null)}
+        title={`Akun Orang Tua — ${parentAccModal?.student?.nama || ''}`}
+        subtitle={`Kelas: ${parentAccModal?.student?.classId || '-'} • NIS: ${parentAccModal?.student?.nis || '-'}`}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setParentAccModal(null)}>
+              Batal
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (!parentAccModal) return;
+                if (
+                  upsertParentAccountForStudent(parentAccModal.student, {
+                    username: parentAccModal.username,
+                    email: parentAccModal.email,
+                    password: parentAccModal.password,
+                  })
+                ) {
+                  setParentAccModal(null);
+                }
+              }}
+            >
+              Simpan Akun Orang Tua
+            </Button>
+          </>
+        }
+      >
+        {parentAccModal && (
+          <div className="space-y-3 text-xs sm:text-sm">
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Username Login *</label>
+              <input
+                type="text"
+                value={parentAccModal.username}
+                onChange={(e) =>
+                  setParentAccModal((m) => ({ ...m, username: e.target.value }))
+                }
+                placeholder="Mis. ortu.72026327"
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Email (Opsional Lupa Password)</label>
+              <input
+                type="email"
+                value={parentAccModal.email}
+                onChange={(e) =>
+                  setParentAccModal((m) => ({ ...m, email: e.target.value }))
+                }
+                placeholder="ortu@email.com"
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">Password</label>
+              <div className="relative">
+                <input
+                  type={showParentPw ? 'text' : 'password'}
+                  value={parentAccModal.password}
+                  onChange={(e) =>
+                    setParentAccModal((m) => ({ ...m, password: e.target.value }))
+                  }
+                  placeholder="Minimal 4 karakter..."
+                  className="w-full pl-3.5 pr-10 py-2 border border-slate-200 rounded-xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowParentPw((s) => !s)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy-800"
+                >
+                  {showParentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </Modal>
     </PageTransition>
   );
