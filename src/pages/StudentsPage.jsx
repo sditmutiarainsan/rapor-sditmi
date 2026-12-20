@@ -13,6 +13,7 @@ import { parseDapodikExcelFile } from '../utils/dapodikImporter';
 
 const EMPTY_FORM = {
   nama: '',
+  classId: '',
   nisn: '',
   nis: '',
   jk: 'L',
@@ -95,7 +96,7 @@ export function StudentsPage({ onNavigate }) {
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setForm({ ...EMPTY_FORM, classId: activeClassId || 'Kelas 1A' });
     setModalOpen(true);
   };
 
@@ -103,6 +104,7 @@ export function StudentsPage({ onNavigate }) {
     setEditingId(student.id);
     setForm({
       nama: student.nama || '',
+      classId: student.classId || activeClassId || 'Kelas 1A',
       nisn: student.nisn || '',
       nis: student.nis || '',
       jk: student.jk || '',
@@ -119,9 +121,11 @@ export function StudentsPage({ onNavigate }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.nama.trim()) return;
+    const cleanClassId = (form.classId || activeClassId || 'Kelas 1A').trim();
     if (editingId) {
       updateStudent(editingId, {
         nama: form.nama,
+        classId: cleanClassId,
         nisn: form.nisn,
         nis: form.nis,
         nipd: form.nis,
@@ -134,7 +138,7 @@ export function StudentsPage({ onNavigate }) {
         ibu: { nama: form.ibuNama },
       });
     } else {
-      addStudent({ ...form, classId: activeClassId });
+      addStudent({ ...form, classId: cleanClassId });
     }
     setModalOpen(false);
   };
@@ -428,15 +432,34 @@ export function StudentsPage({ onNavigate }) {
         }
       >
         <form id="student-form" onSubmit={handleSubmit} className="space-y-3.5 text-xs sm:text-sm">
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap *</label>
-            <input
-              type="text"
-              required
-              value={form.nama}
-              onChange={(e) => setForm((f) => ({ ...f, nama: e.target.value }))}
-              className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Nama Lengkap *</label>
+              <input
+                type="text"
+                required
+                value={form.nama}
+                onChange={(e) => setForm((f) => ({ ...f, nama: e.target.value }))}
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Kelas / Rombel *</label>
+              <input
+                type="text"
+                required
+                list="existing-classes-list"
+                value={form.classId}
+                onChange={(e) => setForm((f) => ({ ...f, classId: e.target.value }))}
+                placeholder="Mis. Kelas 1A"
+                className="w-full px-3.5 py-2 border border-slate-200 rounded-xl"
+              />
+              <datalist id="existing-classes-list">
+                {data.classes.map((c) => (
+                  <option key={c.id} value={c.id} />
+                ))}
+              </datalist>
+            </div>
           </div>
           <div className="grid grid-cols-3 gap-3">
             <div>

@@ -80,6 +80,7 @@ function setupDatabase() {
   initHeaderIfEmpty_(ss, 'AKUN_PENGGUNA', [
     'ID',
     'ROLE',
+    'STATUS',
     'USERNAME',
     'EMAIL',
     'NAMA',

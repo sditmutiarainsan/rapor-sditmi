@@ -74,6 +74,7 @@ function AppShell() {
         return <MonitoringPage key="monitoring" onNavigate={setActiveTab} />;
       case 'mapping':
       case 'import_siswa':
+      case 'kelompok_mapel':
       case 'import_akun':
       case 'pusat_template':
       case 'periode_kenaikan':

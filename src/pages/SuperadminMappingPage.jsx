@@ -12,6 +12,10 @@ import {
   CheckCircle2,
   Download,
   KeyRound,
+  Plus,
+  ArrowRight,
+  UserCheck,
+  UserX,
 } from 'lucide-react';
 import { useRapor } from '../context/RaporContext';
 import { Card, CardHeader, CardTitle, CardContent } from '../components/ui/Card';
@@ -21,6 +25,11 @@ import { Modal } from '../components/ui/Modal';
 import { PageTransition } from '../components/ui/PageTransition';
 import { PromotionArchivePanel } from '../components/rapor/PromotionArchivePanel';
 import { parseDapodikExcelFile } from '../utils/dapodikImporter';
+import { exportSiswaTemplateXlsx } from '../utils/raporTemplatesHelper';
+import {
+  exportClassSubjectTemplateXlsx,
+  importClassSubjectsFromXlsx,
+} from '../utils/subjectExcelHelper';
 import {
   exportAccountTemplateXlsx,
   importAccountsFromXlsx,
@@ -29,11 +38,15 @@ import {
 export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' }) {
   const {
     data,
+    currentPeriodStore,
     updateSchool,
     updateAcademicPeriod,
     importDapodikStudents,
+    addSubjectToClass,
+    bulkImportClassSubjects,
+    removeSubjectFromClass,
     addUser,
-    updateUser,
+    toggleUserStatus,
     deleteUser,
     resetUserPasswordManual,
     bulkImportAccounts,
@@ -44,6 +57,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
   } = useRapor();
 
   const fileRef = useRef(null);
+  const mapelFileRef = useRef(null);
   const accFileRef = useRef(null);
   const [previewImport, setPreviewImport] = useState(null);
   const [replaceMode, setReplaceMode] = useState(true);
@@ -54,18 +68,32 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
   const [resetPwUser, setResetPwUser] = useState(null);
   const [resetPwValue, setResetPwValue] = useState('');
   const [showResetPw, setShowResetPw] = useState(false);
+
+  const [selectedMapelClass, setSelectedMapelClass] = useState('');
+  const [newMapel, setNewMapel] = useState({
+    kode: '',
+    nama: '',
+    kkm: 65,
+    ownerType: 'wali_kelas',
+    applyAllClasses: false,
+  });
+
   const [newUser, setNewUser] = useState({
     nama: '',
     role: 'wali_kelas',
     username: '',
     email: '',
     password: '',
-    classId: data.classes[0]?.id || 'Kelas 1A',
-    subjectKode: data.masterSubjects[0]?.kode || 'PAI',
+    classId: data.classes[0]?.id || '',
+    subjectKode: data.masterSubjects[0]?.kode || '',
   });
 
-  const waliUsers = data.users.filter((u) => u.role === 'wali_kelas');
-  const guruMapelUsers = data.users.filter((u) => u.role === 'guru_mapel');
+  const waliUsers = data.users.filter((u) => u.role === 'wali_kelas' && u.status !== 'nonaktif');
+  const guruMapelUsers = data.users.filter((u) => u.role === 'guru_mapel' && u.status !== 'nonaktif');
+  const activeMapelClassId =
+    selectedMapelClass && data.classes.some((c) => c.id === selectedMapelClass)
+      ? selectedMapelClass
+      : data.classes[0]?.id || '';
 
   const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
@@ -170,6 +198,52 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
     e.target.value = '';
   };
 
+  const handleExportClassSubjects = async () => {
+    await exportClassSubjectTemplateXlsx({
+      classes: data.classes,
+      periodStore: currentPeriodStore,
+      masterSubjects: data.masterSubjects,
+    });
+    addToast('Template & Ekspor Kelompok Mapel per Kelas (.xlsx) diunduh.', 'success');
+  };
+
+  const handleImportClassSubjects = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rows = await importClassSubjectsFromXlsx(file);
+      bulkImportClassSubjects(rows, false);
+    } catch (err) {
+      addToast(`Gagal import kelompok mapel: ${err?.message || 'File tidak valid'}`, 'error');
+    }
+    e.target.value = '';
+  };
+
+  const handleCreateMapel = (e) => {
+    e.preventDefault();
+    const kode = newMapel.kode.trim();
+    const nama = newMapel.nama.trim() || kode;
+    if (!kode) return;
+    const targets = newMapel.applyAllClasses
+      ? data.classes.map((c) => c.id)
+      : [activeMapelClassId].filter(Boolean);
+    if (!targets.length) {
+      addToast('Masukkan data siswa terlebih dahulu agar kelas otomatis terbentuk.', 'error');
+      return;
+    }
+    const rows = targets.map((cid) => ({
+      classId: cid,
+      kode,
+      nama,
+      kkm: Number(newMapel.kkm) || 65,
+      ownerType: newMapel.ownerType || 'wali_kelas',
+      bobot: { formatif: 60, sts: 20, sas: 20 },
+      includeFormatif: true,
+    }));
+    bulkImportClassSubjects(rows, false);
+    setNewMapel((prev) => ({ ...prev, kode: '', nama: '' }));
+  };
+
   const toggleGuruMapelClass = (subj, clsId) => {
     const cur = subj.assignedClasses || [];
     const next = cur.includes(clsId) ? cur.filter((c) => c !== clsId) : [...cur, clsId];
@@ -183,19 +257,26 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
     else onNavigate('dashboard');
   };
 
-  const activeSection = ['import_siswa', 'import_akun', 'pusat_template', 'periode_kenaikan'].includes(sectionTab)
+  const activeSection = [
+    'import_siswa',
+    'kelompok_mapel',
+    'import_akun',
+    'pusat_template',
+    'periode_kenaikan',
+  ].includes(sectionTab)
     ? sectionTab
     : 'import_siswa';
 
   return (
     <PageTransition className="space-y-6">
-      {/* Sub-Menu Tab Switcher */}
+      {/* Sub-Menu Tab Switcher Urutan Persiapan Awal Superadmin */}
       <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-[#DCE5D9] shadow-card">
         {[
-          { id: 'import_siswa', label: 'Import Siswa & Rombel' },
-          { id: 'import_akun', label: 'Import & Akun Pengguna' },
-          { id: 'pusat_template', label: 'Pusat Template & Import' },
-          { id: 'periode_kenaikan', label: 'Periode & Kenaikan' },
+          { id: 'import_siswa', label: '1. Data Siswa & Kelas' },
+          { id: 'kelompok_mapel', label: '2. Kelompok Mapel Kelas' },
+          { id: 'import_akun', label: '3. Akun Guru & Penugasan' },
+          { id: 'pusat_template', label: '4. Pusat Template' },
+          { id: 'periode_kenaikan', label: '5. Tahun Ajaran & Kenaikan' },
         ].map((tab) => {
           const active = activeSection === tab.id;
           return (
@@ -345,74 +426,433 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
         </Card>
       )}
 
-      {/* Section: Import Siswa & Pemetaan Wali + Mapel */}
+      {/* Section 1: Masukkan Data Siswa -> Kelas Otomatis Terbuat */}
       {activeSection === 'import_siswa' && (
         <div className="space-y-6">
-        {/* Import Database Siswa Dapodik */}
-        <Card>
-          <CardHeader>
-            <CardTitle
-              icon={Upload}
-              subtitle={`Saat ini terdaftar ${data.students.length} siswa di ${data.classes.length} Rombel`}
-            >
-              Import Database Siswa Dapodik (.xlsx)
-            </CardTitle>
-            <Badge variant="sky">{data.students.length} Siswa</Badge>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="p-4 rounded-2xl border border-dashed border-primary-300 bg-primary-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs sm:text-sm font-bold text-slate-800">
-                  Unggah File Excel Dapodik (Daftar Peserta Didik)
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Mendukung `.xlsx`, `.xls`, `.csv`. Siswa otomatis dikelompokkan berdasarkan kolom{' '}
-                  <b>Rombel Saat Ini</b>.
-                </p>
-              </div>
-              <Button size="sm" icon={Upload} onClick={() => fileRef.current?.click()}>
-                Pilih Excel
-              </Button>
-              <input
-                ref={fileRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </div>
-
-            {/* Summary chips per class */}
-            <div className="flex flex-wrap gap-2">
-              {data.classes.map((cls) => {
-                const cnt = data.students.filter((s) => s.classId === cls.id).length;
-                return (
-                  <span
-                    key={cls.id}
-                    className="px-2.5 py-1 rounded-xl bg-slate-100 border border-slate-200/70 text-xs font-semibold text-slate-700"
+          <Card>
+            <CardHeader>
+              <CardTitle
+                icon={Upload}
+                subtitle={`Langkah 1 & 2: Masukkan data peserta didik (Excel atau manual). Kelas otomatis terbentuk dari kolom Rombel (${data.students.length} siswa • ${data.classes.length} kelas)`}
+              >
+                Masukkan Data Peserta Didik &amp; Pembentukan Kelas Otomatis
+              </CardTitle>
+              <Badge variant="sky">
+                TA {data.academicPeriod?.tahunAkademik} • {data.students.length} Siswa
+              </Badge>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="p-4 rounded-2xl border border-dashed border-primary-300 bg-primary-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-slate-800">
+                    Unggah File Excel Peserta Didik (.xlsx / Dapodik)
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Mendukung `.xlsx`, `.xls`, `.csv`. Nama kelas di kolom <b>Rombel</b> otomatis dibuat sebagai rombel aktif pada Tahun Ajaran ini.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    icon={Download}
+                    onClick={() => {
+                      exportSiswaTemplateXlsx({ students: data.students });
+                      addToast('Template Excel Siswa diunduh.', 'success');
+                    }}
                   >
-                    {cls.nama}: <b className="text-primary-700">{cnt}</b>
-                  </span>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
+                    Template Siswa
+                  </Button>
+                  <Button size="sm" icon={Upload} onClick={() => fileRef.current?.click()}>
+                    Import Excel Siswa
+                  </Button>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept=".xlsx,.xls,.csv"
+                    onChange={handleFileChange}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
+              {data.classes.length > 0 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-extrabold text-navy-800">
+                    Kelas yang Sudah Terbentuk Otomatis ({data.classes.length} Rombel):
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {data.classes.map((cls) => {
+                      const cnt = data.students.filter((s) => s.classId === cls.id).length;
+                      return (
+                        <span
+                          key={cls.id}
+                          className="px-3 py-1.5 rounded-xl bg-[#EEF6F0] border border-[#CDE2D3] text-xs font-bold text-forest-800"
+                        >
+                          {cls.nama}: <b className="text-primary-700">{cnt} Siswa</b>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-4 rounded-2xl bg-pastel-cream border border-[#EAE1CF] text-xs text-slate-700">
+                  Belum ada kelas pada Tahun Ajaran <b>{data.academicPeriod?.tahunAkademik}</b>. Silakan impor Excel siswa di atas atau tambah siswa manual di menu <b>Data Siswa</b> agar kelas langsung terbentuk.
+                </div>
+              )}
+
+              <div className="pt-2 border-t border-[#EEF0EC] flex flex-wrap items-center justify-between gap-2">
+                <Button size="sm" variant="outline" icon={Users} onClick={() => onNavigate?.('siswa')}>
+                  Kelola / Tambah Siswa Manual
+                </Button>
+                <Button size="sm" variant="primary" icon={ArrowRight} onClick={() => onNavigate?.('kelompok_mapel')}>
+                  Lanjut: Kelompok Mapel per Kelas
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Section 2: Buat Kelompok Mata Pelajaran Per Kelas */}
+      {activeSection === 'kelompok_mapel' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader className="flex-col lg:flex-row lg:items-center">
+              <CardTitle
+                icon={BookOpen}
+                subtitle="Langkah 3: Buat kelompok mata pelajaran per kelas dari kelas yang sudah ada, lengkap dengan Ekspor & Import Template Excel"
+              >
+                Kelompok Mata Pelajaran per Kelas
+              </CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <Button size="xs" variant="outline" icon={Download} onClick={handleExportClassSubjects}>
+                  Ekspor / Template Mapel (.xlsx)
+                </Button>
+                <Button size="xs" variant="soft" icon={Upload} onClick={() => mapelFileRef.current?.click()}>
+                  Import Mapel Excel
+                </Button>
+                <input
+                  ref={mapelFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleImportClassSubjects}
+                  className="hidden"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {data.classes.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-pastel-cream border border-[#EAE1CF] text-xs space-y-2.5">
+                  <p className="font-bold text-navy-800">
+                    Belum ada kelas yang terbentuk di Tahun Ajaran {data.academicPeriod?.tahunAkademik}.
+                  </p>
+                  <p className="text-slate-600">
+                    Masukkan data peserta didik terlebih dahulu agar daftar kelas otomatis muncul untuk diisi kelompok mata pelajarannya.
+                  </p>
+                  <Button size="xs" variant="primary" onClick={() => onNavigate?.('import_siswa')}>
+                    Kembali ke Langkah 1: Data Siswa
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {/* Form Tambah Mapel ke 1 atau Semua Kelas */}
+                  <form
+                    onSubmit={handleCreateMapel}
+                    className="p-4 rounded-2xl bg-[#F4F8F4] border border-[#DCE5D9] space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-navy-800">
+                        Tambah Mata Pelajaran ke Kelas
+                      </span>
+                      <label className="inline-flex items-center gap-1.5 text-xs font-bold text-forest-800 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={newMapel.applyAllClasses}
+                          onChange={(e) =>
+                            setNewMapel((m) => ({ ...m, applyAllClasses: e.target.checked }))
+                          }
+                          className="rounded text-primary-600"
+                        />
+                        Terapkan ke Semua Kelas ({data.classes.length} Rombel)
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-6 gap-2.5">
+                      {!newMapel.applyAllClasses && (
+                        <select
+                          value={activeMapelClassId}
+                          onChange={(e) => setSelectedMapelClass(e.target.value)}
+                          className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl"
+                        >
+                          {data.classes.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.nama}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <input
+                        type="text"
+                        required
+                        placeholder="Kode (mis. PAI, MTK)"
+                        value={newMapel.kode}
+                        onChange={(e) => setNewMapel((m) => ({ ...m, kode: e.target.value }))}
+                        className="px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                      />
+                      <input
+                        type="text"
+                        required
+                        placeholder="Nama Lengkap Mata Pelajaran *"
+                        value={newMapel.nama}
+                        onChange={(e) => setNewMapel((m) => ({ ...m, nama: e.target.value }))}
+                        className={`${newMapel.applyAllClasses ? 'sm:col-span-3' : 'sm:col-span-2'} px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl`}
+                      />
+                      <select
+                        value={newMapel.ownerType}
+                        onChange={(e) => setNewMapel((m) => ({ ...m, ownerType: e.target.value }))}
+                        className="px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl"
+                      >
+                        <option value="wali_kelas">Diampu Wali Kelas</option>
+                        <option value="guru_mapel">Diampu Guru Mapel</option>
+                      </select>
+                      <Button type="submit" size="sm" icon={Plus}>
+                        Tambah Mapel
+                      </Button>
+                    </div>
+                  </form>
+
+                  {/* Daftar Mapel Per Kelas */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {data.classes.map((cls) => {
+                      const subjs = currentPeriodStore?.classConfigs?.[cls.id]?.subjects || [];
+                      return (
+                        <div
+                          key={cls.id}
+                          className="p-4 rounded-2xl border border-[#DCE5D9] bg-white space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <h4 className="text-sm font-extrabold text-navy-800">{cls.nama}</h4>
+                              <p className="text-[11px] text-slate-500">
+                                {subjs.length} Mata Pelajaran • Fase {cls.fase}
+                              </p>
+                            </div>
+                            <Badge variant={subjs.length > 0 ? 'emerald' : 'amber'}>
+                              {subjs.length} Mapel
+                            </Badge>
+                          </div>
+
+                          {subjs.length === 0 ? (
+                            <p className="text-xs text-slate-400 italic py-2">
+                              Belum ada mapel di kelas ini. Tambahkan di atas atau import Excel.
+                            </p>
+                          ) : (
+                            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+                              {subjs.map((s) => (
+                                <div
+                                  key={s.kode}
+                                  className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#F8FAF7] border border-[#E6ECE4] text-xs"
+                                >
+                                  <div className="min-w-0">
+                                    <span className="font-extrabold text-navy-800">{s.kode}</span>{' '}
+                                    <span className="text-slate-600 truncate">— {s.nama}</span>
+                                    <span className="ml-1.5 text-[10px] font-bold text-slate-400">
+                                      ({s.ownerType === 'guru_mapel' ? 'Guru Mapel' : 'Wali Kelas'} • KKM {s.kkm ?? 65})
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => removeSubjectFromClass(cls.id, s.kode)}
+                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                    title="Hapus mapel dari kelas ini"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="pt-2 border-t border-[#EEF0EC] flex justify-end">
+                    <Button size="sm" variant="primary" icon={ArrowRight} onClick={() => onNavigate?.('import_akun')}>
+                      Lanjut: Buat Akun Guru &amp; Penugasan
+                    </Button>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* Section 3: Akun Guru, Status Keaktifan & Pemetaan Penugasan */}
+      {activeSection === 'import_akun' && (
+      <div className="space-y-6">
+      <Card>
+        <CardHeader className="flex-col lg:flex-row lg:items-center">
+          <CardTitle
+            icon={ShieldCheck}
+            subtitle="Langkah 4: Buat & impor akun guru, tentukan penugasan, serta kelola status keaktifan (Aktif / Nonaktif)"
+          >
+            Akun Guru, Kepala Sekolah &amp; Orang Tua ({data.users.length})
+          </CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="xs" variant="outline" icon={Download} onClick={handleDownloadAccountTemplate}>
+              Ekspor / Template Akun (.xlsx)
+            </Button>
+            <Button size="xs" variant="soft" icon={Upload} onClick={() => accFileRef.current?.click()}>
+              Import Akun Excel
+            </Button>
+            <input
+              ref={accFileRef}
+              type="file"
+              accept=".xlsx,.xls,.csv"
+              onChange={handleImportAccounts}
+              className="hidden"
+            />
+            <Button size="xs" variant="primary" icon={UserPlus} onClick={() => setUserModal(true)}>
+              Tambah Akun
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="inline-flex bg-[#F4F7F3] p-1 rounded-xl border border-[#DCE5D9]">
+            {[
+              { id: 'ALL', label: `Semua (${data.users.length})` },
+              {
+                id: 'staff',
+                label: `Guru & Pimpinan (${data.users.filter((u) => u.role !== 'orang_tua').length})`,
+              },
+              {
+                id: 'orang_tua',
+                label: `Orang Tua (${data.users.filter((u) => u.role === 'orang_tua').length})`,
+              },
+            ].map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setUserFilter(t.id)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
+                  userFilter === t.id ? 'bg-white text-navy-800 shadow-sm' : 'text-slate-500'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {data.users
+              .filter((u) => {
+                if (userFilter === 'staff') return u.role !== 'orang_tua';
+                if (userFilter === 'orang_tua') return u.role === 'orang_tua';
+                return true;
+              })
+              .map((u) => {
+                const isNonAktif = u.status === 'nonaktif';
+                return (
+                <div
+                  key={u.id}
+                  className={`p-3 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                    isNonAktif ? 'border-rose-200 bg-rose-50/40' : 'border-slate-200 bg-white'
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge
+                        variant={
+                          u.role === 'superadmin'
+                            ? 'emerald'
+                            : u.role === 'kepala_sekolah'
+                              ? 'sky'
+                              : u.role === 'guru_mapel'
+                                ? 'violet'
+                                : 'amber'
+                        }
+                      >
+                        {u.jabatan}
+                      </Badge>
+                      {u.role !== 'superadmin' && (
+                        <Badge variant={isNonAktif ? 'rose' : 'emerald'}>
+                          {isNonAktif ? 'Nonaktif' : 'Aktif'}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-xs font-bold text-slate-800 truncate pt-0.5">{u.nama}</p>
+                    {u.role !== 'superadmin' && (
+                      <p className="text-[11px] text-slate-500 truncate">
+                        @{u.username || '-'} {u.email ? `• ${u.email}` : ''}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-1">
+                    {u.role !== 'superadmin' && (
+                      <>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          icon={isNonAktif ? UserCheck : UserX}
+                          onClick={() =>
+                            toggleUserStatus(u.id, isNonAktif ? 'aktif' : 'nonaktif')
+                          }
+                          title={isNonAktif ? 'Aktifkan akun guru/pengguna' : 'Nonaktifkan akun guru/pengguna'}
+                        >
+                          {isNonAktif ? 'Aktifkan' : 'Nonaktif'}
+                        </Button>
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          icon={KeyRound}
+                          onClick={() => {
+                            setResetPwUser(u);
+                            setResetPwValue('');
+                            setShowResetPw(false);
+                          }}
+                          title="Reset Password Manual"
+                        >
+                          PW
+                        </Button>
+                        {!isNonAktif && (
+                          <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
+                            Bypass
+                          </Button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => deleteUser(u.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );})}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Pemetaan Wali Kelas per Rombel */}
       <Card>
-        <CardHeader className="flex-col sm:flex-row sm:items-center">
+        <CardHeader>
           <CardTitle
             icon={Users}
-            subtitle="Tentukan Wali Kelas untuk setiap rombel dan lakukan Bypass Masuk jika perlu"
+            subtitle="Tentukan Wali Kelas aktif untuk setiap rombel yang telah terbentuk"
           >
-            Pemetaan Wali Kelas per Rombel
+            Pemetaan Penugasan Wali Kelas per Rombel
           </CardTitle>
-          <Button size="sm" icon={UserPlus} onClick={() => setUserModal(true)}>
-            Tambah Guru / Akun
-          </Button>
         </CardHeader>
         <CardContent>
+          {data.classes.length === 0 ? (
+            <p className="text-xs text-slate-500 italic">
+              Belum ada kelas. Import atau tambahkan data siswa di Langkah 1 terlebih dahulu.
+            </p>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {data.classes.map((cls) => {
               const assignedWali = data.users.find((u) => u.id === cls.waliKelasId);
@@ -429,7 +869,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
                         Fase {cls.fase} • {studentCount} Siswa
                       </p>
                     </div>
-                    {assignedWali && (
+                    {assignedWali && assignedWali.status !== 'nonaktif' && (
                       <Button
                         size="xs"
                         variant="soft"
@@ -456,6 +896,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
               );
             })}
           </div>
+          )}
         </CardContent>
       </Card>
 
@@ -464,12 +905,17 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
         <CardHeader>
           <CardTitle
             icon={BookOpen}
-            subtitle="Tentukan mata pelajaran yang diampu Guru Mapel (1 bobot untuk semua kelas) vs Wali Kelas"
+            subtitle="Tentukan Guru Mapel aktif pengampu mata pelajaran beserta kelas yang diampu"
           >
-            Pemetaan Guru Mata Pelajaran & Kelas Ajar
+            Pemetaan Penugasan Guru Mata Pelajaran
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {data.masterSubjects.length === 0 ? (
+            <p className="text-xs text-slate-500 italic">
+              Belum ada mata pelajaran. Buat kelompok mapel per kelas di Langkah 2 terlebih dahulu.
+            </p>
+          ) : (
           <div className="overflow-x-auto rounded-2xl border border-slate-200/80">
             <table className="w-full text-left border-collapse">
               <thead>
@@ -533,7 +979,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
                         )}
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {guru && (
+                        {guru && guru.status !== 'nonaktif' && (
                           <Button
                             size="xs"
                             variant="soft"
@@ -550,133 +996,10 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
               </tbody>
             </table>
           </div>
+          )}
         </CardContent>
       </Card>
-        </div>
-      )}
-
-      {/* Section: Manajemen Akun & Template Import Akun */}
-      {activeSection === 'import_akun' && (
-      <Card>
-        <CardHeader className="flex-col lg:flex-row lg:items-center">
-          <CardTitle
-            icon={ShieldCheck}
-            subtitle="Buat akun masal via Template Excel (.xlsx), atur username/email, dan reset password manual"
-          >
-            Manajemen Akun Pengguna ({data.users.length})
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="xs" variant="outline" icon={Download} onClick={handleDownloadAccountTemplate}>
-              Template Akun (.xlsx)
-            </Button>
-            <Button size="xs" variant="soft" icon={Upload} onClick={() => accFileRef.current?.click()}>
-              Import Akun Excel
-            </Button>
-            <input
-              ref={accFileRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={handleImportAccounts}
-              className="hidden"
-            />
-            <Button size="xs" variant="primary" icon={UserPlus} onClick={() => setUserModal(true)}>
-              Tambah Akun
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="inline-flex bg-[#F4F7F3] p-1 rounded-xl border border-[#DCE5D9]">
-            {[
-              { id: 'ALL', label: `Semua (${data.users.length})` },
-              {
-                id: 'staff',
-                label: `Guru & Pimpinan (${data.users.filter((u) => u.role !== 'orang_tua').length})`,
-              },
-              {
-                id: 'orang_tua',
-                label: `Orang Tua (${data.users.filter((u) => u.role === 'orang_tua').length})`,
-              },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setUserFilter(t.id)}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                  userFilter === t.id ? 'bg-white text-navy-800 shadow-sm' : 'text-slate-500'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {data.users
-              .filter((u) => {
-                if (userFilter === 'staff') return u.role !== 'orang_tua';
-                if (userFilter === 'orang_tua') return u.role === 'orang_tua';
-                return true;
-              })
-              .map((u) => (
-                <div
-                  key={u.id}
-                  className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2 bg-white"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <Badge
-                      variant={
-                        u.role === 'superadmin'
-                          ? 'emerald'
-                          : u.role === 'kepala_sekolah'
-                            ? 'sky'
-                            : u.role === 'guru_mapel'
-                              ? 'violet'
-                              : 'amber'
-                      }
-                    >
-                      {u.jabatan}
-                    </Badge>
-                    <p className="text-xs font-bold text-slate-800 truncate pt-0.5">{u.nama}</p>
-                    {u.role !== 'superadmin' && (
-                      <p className="text-[11px] text-slate-500 truncate">
-                        @{u.username || '-'} {u.email ? `• ${u.email}` : ''}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {u.role !== 'superadmin' && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          icon={KeyRound}
-                          onClick={() => {
-                            setResetPwUser(u);
-                            setResetPwValue('');
-                            setShowResetPw(false);
-                          }}
-                          title="Reset Password Manual"
-                        >
-                          Reset PW
-                        </Button>
-                        <Button size="xs" variant="soft" onClick={() => handleBypassUser(u)}>
-                          Bypass
-                        </Button>
-                        <button
-                          type="button"
-                          onClick={() => deleteUser(u.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-          </div>
-        </CardContent>
-      </Card>
+      </div>
       )}
 
       {/* Pusat Template & Import Excel (khusus tab pusat_template) */}

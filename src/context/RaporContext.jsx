@@ -68,13 +68,24 @@ function createEmptyClassSubjects(masterSubjects = []) {
   }));
 }
 
+function buildClassObject(classIdInput) {
+  const cid = String(classIdInput || '').trim();
+  const numMatch = cid.match(/\d+/);
+  const tingkat = numMatch ? Number(numMatch[0]) : 1;
+  const fase = tingkat <= 2 ? 'A' : tingkat <= 4 ? 'B' : 'C';
+  return { id: cid, nama: cid, tingkat, fase, waliKelasId: '' };
+}
+
 function ensurePeriodStore(prevData, periodKey) {
   if (prevData.periodData?.[periodKey]) {
     return prevData.periodData[periodKey];
   }
-  // Clone structure from an existing period if available
-  const existingKeys = Object.keys(prevData.periodData || {});
-  const templateStore = existingKeys.length ? prevData.periodData[existingKeys[0]] : null;
+  const yearPrefix = String(periodKey || '').split('__')[0];
+  // Hanya clone struktur mapel/kelas dari semester lain di TAHUN AKADEMIK YANG SAMA
+  const sameYearKeys = Object.keys(prevData.periodData || {}).filter((k) =>
+    k.startsWith(`${yearPrefix}__`)
+  );
+  const templateStore = sameYearKeys.length ? prevData.periodData[sameYearKeys[0]] : null;
 
   const classConfigs = {};
   (prevData.classes || []).forEach((cls) => {
@@ -177,7 +188,7 @@ export function RaporProvider({ children }) {
 
   const [activeClassId, setActiveClassId] = useState(() => {
     const init = loadInitialData();
-    return init.classes?.[0]?.id || 'Kelas 1A';
+    return init.classes?.[0]?.id || '';
   });
   const [selectedStudentId, setSelectedStudentId] = useState(() => {
     const init = loadInitialData();
@@ -337,6 +348,10 @@ export function RaporProvider({ children }) {
   // --- Auth & Bypass ---
   const loginAsUser = useCallback(
     (userObj) => {
+      if (userObj?.status === 'nonaktif') {
+        addToast('Akun ini berstatus NONAKTIF. Hubungi Superadmin untuk mengaktifkan kembali.', 'error');
+        return;
+      }
       setBypassSession(null);
       setViewPeriodOverride(null);
       setBaseUser(userObj);
@@ -405,6 +420,11 @@ export function RaporProvider({ children }) {
 
       if (!matched) {
         addToast('Username atau email tidak ditemukan. Pastikan akun sudah dibuat Admin.', 'error');
+        return { ok: false };
+      }
+
+      if (matched.status === 'nonaktif') {
+        addToast('Akun Anda berstatus NONAKTIF. Hubungi Superadmin untuk mengaktifkan kembali.', 'error');
         return { ok: false };
       }
 
@@ -604,23 +624,60 @@ export function RaporProvider({ children }) {
   const updateAcademicPeriod = useCallback(
     (patch) => {
       setData((prev) => {
+        const curYear = prev.academicPeriod?.tahunAkademik || '2026/2027';
         const nextPeriod = { ...prev.academicPeriod, ...patch };
+        const nextYear = nextPeriod.tahunAkademik || curYear;
         const years = new Set(prev.academicPeriod.availableYears || []);
-        if (nextPeriod.tahunAkademik) years.add(nextPeriod.tahunAkademik);
+        if (nextYear) years.add(nextYear);
         nextPeriod.availableYears = Array.from(years).sort();
 
-        const key = getPeriodKey(nextPeriod.tahunAkademik, nextPeriod.semester);
-        const ensuredStore = ensurePeriodStore(prev, key);
+        let nextStudents = prev.students;
+        let nextClasses = prev.classes;
+        let nextMasterSubjects = prev.masterSubjects;
+        const nextYearRosters = { ...(prev.yearRosters || {}) };
+
+        // Jika berpindah tahun akademik, arsipkan tahun lama & muat tahun tujuan (kosong jika tahun baru)
+        if (nextYear !== curYear) {
+          nextYearRosters[curYear] = {
+            students: structuredClone(prev.students || []),
+            classes: structuredClone(prev.classes || []),
+            masterSubjects: structuredClone(prev.masterSubjects || []),
+          };
+          if (nextYearRosters[nextYear]) {
+            nextStudents = structuredClone(nextYearRosters[nextYear].students || []);
+            nextClasses = structuredClone(nextYearRosters[nextYear].classes || []);
+            nextMasterSubjects = structuredClone(nextYearRosters[nextYear].masterSubjects || []);
+          } else {
+            // Tahun ajaran baru dimulai KOSONG dari 0
+            nextStudents = [];
+            nextClasses = [];
+            nextMasterSubjects = [];
+            nextYearRosters[nextYear] = { students: [], classes: [], masterSubjects: [] };
+          }
+        }
+
+        const draftPrev = {
+          ...prev,
+          students: nextStudents,
+          classes: nextClasses,
+          masterSubjects: nextMasterSubjects,
+        };
+        const key = getPeriodKey(nextYear, nextPeriod.semester);
+        const ensuredStore = ensurePeriodStore(draftPrev, key);
 
         return {
-          ...prev,
+          ...draftPrev,
           academicPeriod: nextPeriod,
+          yearRosters: nextYearRosters,
           periodData: {
             ...prev.periodData,
             [key]: ensuredStore,
           },
         };
       });
+      if (patch?.tahunAkademik) {
+        setSelectedStudentId('');
+      }
       addToast('Periode rapor akademik diperbarui.', 'success');
     },
     [addToast]
@@ -745,6 +802,7 @@ export function RaporProvider({ children }) {
     (userInput) => {
       const newUser = {
         id: `user-${Date.now()}`,
+        status: 'aktif',
         ...userInput,
       };
       setData((prev) => ({
@@ -753,6 +811,30 @@ export function RaporProvider({ children }) {
       }));
       addToast(`Pengguna ${newUser.nama} berhasil ditambahkan.`, 'success');
       return newUser;
+    },
+    [addToast]
+  );
+
+  const toggleUserStatus = useCallback(
+    (userId, nextStatus, statusNote = '') => {
+      setData((prev) => ({
+        ...prev,
+        users: prev.users.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                status: nextStatus,
+                statusNote: nextStatus === 'nonaktif' ? statusNote || '' : '',
+              }
+            : u
+        ),
+      }));
+      addToast(
+        nextStatus === 'nonaktif'
+          ? 'Status akun diubah menjadi NONAKTIF (akses login ditutup).'
+          : 'Status akun diaktifkan kembali.',
+        'info'
+      );
     },
     [addToast]
   );
@@ -1014,10 +1096,7 @@ export function RaporProvider({ children }) {
           .map((cid) => {
             const existingCls = prev.classes.find((c) => c.id === cid);
             if (existingCls) return existingCls;
-            const numMatch = cid.match(/\d+/);
-            const tingkat = numMatch ? Number(numMatch[0]) : 1;
-            const fase = tingkat <= 2 ? 'A' : tingkat <= 4 ? 'B' : 'C';
-            return { id: cid, nama: cid, tingkat, fase, waliKelasId: '' };
+            return buildClassObject(cid);
           });
 
         const store = ensurePeriodStore(prev, activePeriodKey);
@@ -1058,14 +1137,15 @@ export function RaporProvider({ children }) {
           },
         };
       });
-      addToast(`${importedStudents.length} data siswa Dapodik berhasil diimpor per kelas!`, 'success');
+      setActiveClassId((cur) => cur || importedStudents[0]?.classId || '');
+      addToast(`${importedStudents.length} data siswa Dapodik berhasil diimpor per kelas! Kelas otomatis terbuat.`, 'success');
     },
     [activePeriodKey, addToast]
   );
 
   const addStudent = useCallback(
     (studentInput) => {
-      const targetClass = studentInput.classId || activeClassId;
+      const targetClass = String(studentInput.classId || activeClassId || 'Kelas 1A').trim();
       setData((prev) => {
         const classStudents = prev.students.filter((s) => s.classId === targetClass);
         const nextNo = classStudents.length + 1;
@@ -1088,14 +1168,26 @@ export function RaporProvider({ children }) {
           ibu: { nama: studentInput.ibuNama || '', pekerjaan: '' },
           wali: { nama: '' },
         };
+        const hasClass = prev.classes.some((c) => c.id === targetClass);
+        const nextClasses = hasClass
+          ? prev.classes
+          : [...prev.classes, buildClassObject(targetClass)].sort((a, b) =>
+              a.id.localeCompare(b.id)
+            );
         const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...store.classConfigs };
+        if (!nextConfigs[targetClass]) {
+          nextConfigs[targetClass] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
+        }
         return {
           ...prev,
+          classes: nextClasses,
           students: [...prev.students, newStudent],
           periodData: {
             ...prev.periodData,
             [activePeriodKey]: {
               ...store,
+              classConfigs: nextConfigs,
               absensi: { ...store.absensi, [newId]: createEmptyAbsensi() },
               grades: { ...store.grades, [newId]: {} },
               ekskulData: { ...store.ekskulData, [newId]: { STS: {}, SAS: {} } },
@@ -1107,25 +1199,37 @@ export function RaporProvider({ children }) {
           },
         };
       });
-      addToast('Siswa baru berhasil ditambahkan.', 'success');
+      setActiveClassId((cur) => cur || targetClass);
+      addToast('Siswa baru berhasil ditambahkan & kelas disiapkan.', 'success');
     },
     [activeClassId, activePeriodKey, addToast]
   );
 
   const updateStudent = useCallback(
     (id, patch) => {
-      setData((prev) => ({
-        ...prev,
-        students: prev.students.map((s) =>
-          s.id === id
-            ? {
-                ...s,
-                ...patch,
-                nama: patch.nama !== undefined ? patch.nama.toUpperCase() : s.nama,
-              }
-            : s
-        ),
-      }));
+      setData((prev) => {
+        const nextClassId = patch.classId ? String(patch.classId).trim() : null;
+        let nextClasses = prev.classes;
+        if (nextClassId && !prev.classes.some((c) => c.id === nextClassId)) {
+          nextClasses = [...prev.classes, buildClassObject(nextClassId)].sort((a, b) =>
+            a.id.localeCompare(b.id)
+          );
+        }
+        return {
+          ...prev,
+          classes: nextClasses,
+          students: prev.students.map((s) =>
+            s.id === id
+              ? {
+                  ...s,
+                  ...patch,
+                  classId: nextClassId || s.classId,
+                  nama: patch.nama !== undefined ? patch.nama.toUpperCase() : s.nama,
+                }
+              : s
+          ),
+        };
+      });
       addToast('Data siswa berhasil diperbarui.', 'success');
     },
     [addToast]
@@ -1172,11 +1276,28 @@ export function RaporProvider({ children }) {
    * and promote/confirm active status + add pindahan students into targetYear.
    */
   const promoteStudentsToNewYear = useCallback(
-    ({ sourceYear, targetYear, targetSemester = 'Ganjil', promotionRows = [], pindahanStudents = [] }) => {
+    ({
+      sourceYear,
+      targetYear,
+      targetSemester = 'Ganjil',
+      promotionRows = [],
+      pindahanStudents = [],
+      carryOverMapel = true,
+    }) => {
       if (!targetYear?.trim()) return;
       const cleanTargetYear = targetYear.trim();
 
       setData((prev) => {
+        const curActiveYear = prev.academicPeriod?.tahunAkademik || '2026/2027';
+        const srcRoster =
+          sourceYear === curActiveYear || !prev.yearRosters?.[sourceYear]
+            ? {
+                students: prev.students,
+                classes: prev.classes,
+                masterSubjects: prev.masterSubjects,
+              }
+            : prev.yearRosters[sourceYear];
+
         // 1. Freeze historical snapshots in every period belonging to sourceYear
         const nextPeriodData = { ...(prev.periodData || {}) };
         Object.keys(nextPeriodData).forEach((pKey) => {
@@ -1186,9 +1307,9 @@ export function RaporProvider({ children }) {
           const existingSnaps = pStore.studentSnapshots || {};
           if (Object.keys(existingSnaps).length === 0) {
             const snaps = {};
-            prev.students.forEach((st) => {
+            (srcRoster.students || []).forEach((st) => {
               if (st.status === 'nonaktif') return;
-              const cls = prev.classes.find((c) => c.id === st.classId);
+              const cls = (srcRoster.classes || []).find((c) => c.id === st.classId);
               const wali = prev.users.find((u) => u.id === cls?.waliKelasId);
               snaps[st.id] = {
                 classId: st.classId,
@@ -1201,17 +1322,30 @@ export function RaporProvider({ children }) {
           }
         });
 
-        // 2. Apply promotion & active status changes to data.students
+        // Simpan arsip tahun sumber di yearRosters
+        const nextYearRosters = {
+          ...(prev.yearRosters || {}),
+          [sourceYear || curActiveYear]: {
+            students: structuredClone(srcRoster.students || []),
+            classes: structuredClone(srcRoster.classes || []),
+            masterSubjects: structuredClone(srcRoster.masterSubjects || []),
+          },
+        };
+
+        // 2. Apply promotion & active status changes (hanya siswa yg dikonfirmasi aktif/alumni dibawa ke tahun baru)
         const promoMap = new Map(promotionRows.map((r) => [r.studentId, r]));
-        let updatedStudents = prev.students.map((st) => {
-          const r = promoMap.get(st.id);
-          if (!r) return st;
-          return {
-            ...st,
-            classId: r.targetClassId || st.classId,
-            status: r.aktif ? 'aktif' : 'nonaktif',
-          };
-        });
+        let updatedStudents = (srcRoster.students || [])
+          .map((st) => {
+            const r = promoMap.get(st.id);
+            if (!r) return null;
+            return {
+              ...st,
+              classId: r.targetClassId || st.classId,
+              status: r.aktif ? 'aktif' : 'nonaktif',
+              statusReason: r.aktif ? '' : r.graduated ? 'Lulus' : 'Tidak Aktif',
+            };
+          })
+          .filter(Boolean);
 
         // 3. Add manual transfer students (siswa pindahan)
         const addedPindahan = (pindahanStudents || []).map((ps, idx) => ({
@@ -1222,7 +1356,7 @@ export function RaporProvider({ children }) {
           nipd: ps.nis || '',
           nama: (ps.nama || '').trim().toUpperCase(),
           jk: ps.jk || 'L',
-          classId: ps.classId || prev.classes[0]?.id || 'Kelas 1A',
+          classId: ps.classId || 'Kelas 1A',
           tempatLahir: ps.tempatLahir || '',
           tanggalLahir: ps.tanggalLahir || '',
           agama: 'Islam',
@@ -1236,7 +1370,7 @@ export function RaporProvider({ children }) {
         }));
         updatedStudents = [...updatedStudents, ...addedPindahan];
 
-        // 4. Re-number active students per class
+        // 4. Re-number active students per class & otomatis bentuk daftar kelas tahun baru dari siswa aktif
         const activeByClass = {};
         updatedStudents.forEach((st) => {
           if (st.status === 'nonaktif') return;
@@ -1253,37 +1387,54 @@ export function RaporProvider({ children }) {
           noMap.has(st.id) ? { ...st, no: noMap.get(st.id) } : st
         );
 
-        // 5. Ensure target period store
+        const promotedClasses = Object.keys(activeByClass)
+          .sort()
+          .map((cid) => buildClassObject(cid));
+
+        const nextMasterSubjects = carryOverMapel
+          ? structuredClone(srcRoster.masterSubjects || []).map((ms) => ({
+              ...ms,
+              assignedClasses: promotedClasses.map((c) => c.id),
+            }))
+          : [];
+
+        // 5. Ensure target period store (nilai kosong siap diisi untuk tahun ajaran baru)
         const targetPeriodKey = getPeriodKey(cleanTargetYear, targetSemester);
-        if (!nextPeriodData[targetPeriodKey]) {
-          const classConfigs = {};
-          prev.classes.forEach((cls) => {
-            classConfigs[cls.id] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
-          });
-          const absensi = {};
-          const grades = {};
-          const ekskulData = {};
-          const profilNilai = {};
-          updatedStudents.forEach((st) => {
-            if (st.status === 'nonaktif') return;
-            absensi[st.id] = createEmptyAbsensi();
-            grades[st.id] = {};
-            ekskulData[st.id] = { STS: {}, SAS: {} };
-            profilNilai[st.id] = { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 };
-          });
-          nextPeriodData[targetPeriodKey] = {
-            classConfigs,
-            grades,
-            absensi,
-            ekskulData,
-            profilNilai,
-            catatanWalasOverride: {},
-            approvals: {},
-            anabut: {},
-            assessmentTpMappings: {},
-            studentSnapshots: {},
+        const classConfigs = {};
+        promotedClasses.forEach((cls) => {
+          classConfigs[cls.id] = {
+            subjects: carryOverMapel ? createEmptyClassSubjects(nextMasterSubjects) : [],
           };
-        }
+        });
+        const absensi = {};
+        const grades = {};
+        const ekskulData = {};
+        const profilNilai = {};
+        updatedStudents.forEach((st) => {
+          if (st.status === 'nonaktif') return;
+          absensi[st.id] = createEmptyAbsensi();
+          grades[st.id] = {};
+          ekskulData[st.id] = { STS: {}, SAS: {} };
+          profilNilai[st.id] = { keimanan: 3, kemandirian: 3, kesehatan_fisik: 3, kesehatan_gizi: 3 };
+        });
+        nextPeriodData[targetPeriodKey] = {
+          classConfigs,
+          grades,
+          absensi,
+          ekskulData,
+          profilNilai,
+          catatanWalasOverride: {},
+          approvals: {},
+          anabut: {},
+          assessmentTpMappings: {},
+          studentSnapshots: {},
+        };
+
+        nextYearRosters[cleanTargetYear] = {
+          students: structuredClone(updatedStudents),
+          classes: structuredClone(promotedClasses),
+          masterSubjects: structuredClone(nextMasterSubjects),
+        };
 
         const prevYears = prev.academicPeriod?.availableYears || ['2026/2027'];
         const nextYears = prevYears.includes(cleanTargetYear)
@@ -1292,7 +1443,10 @@ export function RaporProvider({ children }) {
 
         return {
           ...prev,
+          classes: promotedClasses,
+          masterSubjects: nextMasterSubjects,
           students: updatedStudents,
+          yearRosters: nextYearRosters,
           academicPeriod: {
             ...prev.academicPeriod,
             tahunAkademik: cleanTargetYear,
@@ -1305,7 +1459,7 @@ export function RaporProvider({ children }) {
       });
 
       addToast(
-        `Arsip tahun ${sourceYear || 'sebelumnya'} disimpan & TA ${cleanTargetYear} (${targetSemester}) siap digunakan!`,
+        `Arsip TA ${sourceYear} disimpan & TA ${cleanTargetYear} (${targetSemester}) otomatis terbentuk!`,
         'success'
       );
     },
@@ -1440,6 +1594,125 @@ export function RaporProvider({ children }) {
           },
         };
       });
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const bulkImportClassSubjects = useCallback(
+    (rows = [], replaceExisting = false) => {
+      if (!rows.length) {
+        addToast('Tidak ada baris kelompok mata pelajaran valid di file Excel.', 'error');
+        return;
+      }
+      setData((prev) => {
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...(store.classConfigs || {}) };
+        let nextClasses = [...(prev.classes || [])];
+        const nextMaster = [...(prev.masterSubjects || [])];
+
+        if (replaceExisting) {
+          const targetedClasses = new Set(rows.map((r) => r.classId));
+          targetedClasses.forEach((cid) => {
+            nextConfigs[cid] = { subjects: [] };
+          });
+        }
+
+        rows.forEach((r) => {
+          const cid = String(r.classId || '').trim();
+          const kode = String(r.kode || '').trim();
+          if (!cid || !kode) return;
+
+          if (!nextClasses.some((c) => c.id === cid)) {
+            nextClasses.push(buildClassObject(cid));
+          }
+          const clsCfg = nextConfigs[cid] || { subjects: [] };
+          const curSubjects = [...(clsCfg.subjects || [])];
+          const existingIdx = curSubjects.findIndex(
+            (s) => s.kode.toLowerCase() === kode.toLowerCase()
+          );
+
+          const baseSubj = {
+            kode,
+            nama: r.nama || kode,
+            kkm: Number(r.kkm) || 65,
+            ownerType: r.ownerType === 'guru_mapel' ? 'guru_mapel' : 'wali_kelas',
+            bobot: r.bobot || { formatif: 60, sts: 20, sas: 20 },
+            includeFormatif: r.includeFormatif !== false,
+            bobotTp: { formatif: 50, sumatif: 50 },
+            bobotFormatif: { tp: 70, uh: 30 },
+            babs: [1, 2, 3].map((i) => ({
+              id: `bab${i}`,
+              nama: `BAB ${i}`,
+              capaianBab: '',
+              tps: [
+                { id: `bab${i}-tp1`, kode: `TP ${i}.1`, deskripsi: '' },
+                { id: `bab${i}-tp2`, kode: `TP ${i}.2`, deskripsi: '' },
+              ],
+            })),
+            ulanganHarian: [1, 2, 3].map((i) => ({
+              id: `uh${i}`,
+              nama: `Ulangan Harian ${i}`,
+              mode: 'bab',
+              babId: `bab${i}`,
+              tpIds: [`bab${i}-tp1`, `bab${i}-tp2`],
+            })),
+          };
+
+          if (existingIdx >= 0) {
+            curSubjects[existingIdx] = {
+              ...curSubjects[existingIdx],
+              nama: baseSubj.nama,
+              kkm: baseSubj.kkm,
+              ownerType: baseSubj.ownerType,
+              bobot: baseSubj.bobot,
+              includeFormatif: baseSubj.includeFormatif,
+            };
+          } else {
+            curSubjects.push(baseSubj);
+          }
+          nextConfigs[cid] = { ...clsCfg, subjects: curSubjects };
+
+          const mIdx = nextMaster.findIndex((m) => m.kode.toLowerCase() === kode.toLowerCase());
+          if (mIdx >= 0) {
+            const assignedSet = new Set([...(nextMaster[mIdx].assignedClasses || []), cid]);
+            nextMaster[mIdx] = {
+              ...nextMaster[mIdx],
+              nama: baseSubj.nama,
+              kkm: baseSubj.kkm,
+              ownerType: nextMaster[mIdx].guruMapelId ? 'guru_mapel' : baseSubj.ownerType,
+              assignedClasses: Array.from(assignedSet),
+            };
+          } else {
+            nextMaster.push({
+              kode,
+              nama: baseSubj.nama,
+              ownerType: baseSubj.ownerType,
+              guruMapelId: '',
+              assignedClasses: [cid],
+              kkm: baseSubj.kkm,
+              includeFormatif: baseSubj.includeFormatif,
+              globalBobotTp: baseSubj.bobotTp,
+              globalBobot: baseSubj.bobot,
+              babs: [],
+            });
+          }
+        });
+
+        nextClasses.sort((a, b) => a.id.localeCompare(b.id));
+        return {
+          ...prev,
+          classes: nextClasses,
+          masterSubjects: nextMaster,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: nextConfigs,
+            },
+          },
+        };
+      });
+      addToast(`${rows.length} baris kelompok mata pelajaran per kelas berhasil diimpor.`, 'success');
     },
     [activePeriodKey, addToast]
   );
@@ -2599,6 +2872,7 @@ export function RaporProvider({ children }) {
     isAnabutLockedForActiveUser,
     addUser,
     updateUser,
+    toggleUserStatus,
     deleteUser,
     resetUserPasswordManual,
     upsertParentAccountForStudent,
@@ -2614,6 +2888,7 @@ export function RaporProvider({ children }) {
     updateMasterSubjectGlobalBobot,
     updateClassSubjectConfig,
     addSubjectToClass,
+    bulkImportClassSubjects,
     removeSubjectFromClass,
     setBabCount,
     setTpCountInBab,

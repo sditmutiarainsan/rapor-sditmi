@@ -65,21 +65,14 @@ export const NAV_GROUPS = [
     label: 'Data & Administrasi',
     icon: ShieldCheck,
     items: [
+      { id: 'import_siswa', label: 'Import Siswa & Rombel', icon: Upload, roles: ['superadmin'] },
       { id: 'siswa', label: 'Data Siswa', icon: Users, roles: ['superadmin', 'wali_kelas'] },
+      { id: 'kelompok_mapel', label: 'Kelompok Mapel Kelas', icon: BookOpenCheck, roles: ['superadmin'] },
+      { id: 'import_akun', label: 'Akun Guru & Penugasan', icon: UserCheck, roles: ['superadmin'] },
+      { id: 'pusat_template', label: 'Pusat Template & Import', icon: FileSpreadsheet, roles: ['superadmin'] },
+      { id: 'periode_kenaikan', label: 'Tahun Ajaran & Kenaikan', icon: CalendarDays, roles: ['superadmin'] },
     ],
     subGroups: [
-      {
-        id: 'sub_import',
-        label: 'Import & Pemetaan',
-        icon: Upload,
-        roles: ['superadmin'],
-        items: [
-          { id: 'import_siswa', label: 'Import Siswa & Rombel', icon: Upload, roles: ['superadmin'] },
-          { id: 'import_akun', label: 'Import & Akun Pengguna', icon: ShieldCheck, roles: ['superadmin'] },
-          { id: 'pusat_template', label: 'Pusat Template & Import', icon: FileSpreadsheet, roles: ['superadmin'] },
-          { id: 'periode_kenaikan', label: 'Periode & Kenaikan', icon: CalendarDays, roles: ['superadmin'] },
-        ],
-      },
       {
         id: 'sub_pengaturan',
         label: 'Pengaturan Sistem',

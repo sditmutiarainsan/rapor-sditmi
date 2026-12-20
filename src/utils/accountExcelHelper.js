@@ -16,7 +16,7 @@ export async function exportAccountTemplateBuffer({
 
   // Sheet 1: AKUN_GURU_KEPSEK
   const staffRows = [
-    ['PETUNJUK: Pilih ROLE dari dropdown. Isi USERNAME, EMAIL (untuk Lupa Password), dan PASSWORD minimal 4 karakter.'],
+    ['PETUNJUK: Pilih ROLE & STATUS KEAKTIFAN dari dropdown. Isi USERNAME, EMAIL (untuk Lupa Password), PASSWORD, dan penugasan Kelas / Mapel.'],
     [
       'ROLE',
       'NAMA LENGKAP & GELAR',
@@ -26,6 +26,7 @@ export async function exportAccountTemplateBuffer({
       'KELAS (KHUSUS WALI)',
       'KODE MAPEL (KHUSUS GURU MAPEL)',
       'KELAS AJAR (PISAH KOMA)',
+      'STATUS KEAKTIFAN',
     ],
   ];
 
@@ -41,6 +42,7 @@ export async function exportAccountTemplateBuffer({
         u.classId || '',
         u.subjectKode || '',
         Array.isArray(u.assignedClasses) ? u.assignedClasses.join(', ') : '',
+        u.status === 'nonaktif' ? 'Nonaktif' : 'Aktif',
       ]);
     });
   } else {
@@ -54,6 +56,7 @@ export async function exportAccountTemplateBuffer({
       '',
       '',
       '',
+      'Aktif',
     ]);
     staffRows.push([
       'wali_kelas',
@@ -64,6 +67,7 @@ export async function exportAccountTemplateBuffer({
       classes[0]?.id || 'Kelas 1A',
       '',
       '',
+      'Aktif',
     ]);
     staffRows.push([
       'guru_mapel',
@@ -74,10 +78,11 @@ export async function exportAccountTemplateBuffer({
       '',
       masterSubjects[0]?.kode || 'PAI',
       classes.map((c) => c.id).slice(0, 3).join(', '),
+      'Aktif',
     ]);
   }
   while (staffRows.length < 30) {
-    staffRows.push(['', '', '', '', '', '', '', '']);
+    staffRows.push(['', '', '', '', '', '', '', '', '']);
   }
 
   const wsStaff = XLSX.utils.aoa_to_sheet(staffRows);
@@ -90,6 +95,7 @@ export async function exportAccountTemplateBuffer({
     { wch: 18 },
     { wch: 22 },
     { wch: 30 },
+    { wch: 18 },
   ];
   XLSX.utils.book_append_sheet(wb, wsStaff, 'AKUN_GURU_KEPSEK');
 
@@ -166,6 +172,12 @@ export async function exportAccountTemplateBuffer({
             },
           ]
         : []),
+      {
+        sqref: 'I3:I40',
+        values: ['Aktif', 'Nonaktif'],
+        promptTitle: 'Status Keaktifan Guru',
+        prompt: 'Pilih Aktif atau Nonaktif',
+      },
     ],
   });
 }
@@ -178,7 +190,7 @@ export async function exportAccountTemplateXlsx(params) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Template_Pembuatan_Akun_ERapor.xlsx`;
+  a.download = `Data_dan_Template_Akun_Guru_ERapor.xlsx`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
@@ -212,6 +224,8 @@ export function parseAccountsWorkbookBuffer(arrayBuffer, { students = [] } = {})
       const classId = String(r[5] || '').trim();
       const subjectKode = String(r[6] || '').trim();
       const assignedRaw = String(r[7] || '').trim();
+      const rawStatus = String(r[8] || 'Aktif').trim().toLowerCase();
+      const status = rawStatus.includes('non') ? 'nonaktif' : 'aktif';
 
       if (!role || !nama || (!username && !email)) continue;
       if (!['kepala_sekolah', 'wali_kelas', 'guru_mapel'].includes(role)) continue;
@@ -240,6 +254,7 @@ export function parseAccountsWorkbookBuffer(arrayBuffer, { students = [] } = {})
         username: cleanUsername,
         email,
         password: password || '123456',
+        status,
         classId: role === 'wali_kelas' ? classId : undefined,
         subjectKode: role === 'guru_mapel' ? subjectKode : undefined,
         assignedClasses: role === 'guru_mapel' ? assignedClasses : undefined,

@@ -24,6 +24,10 @@ import {
 } from '../../utils/raporTemplatesHelper';
 import { parseDapodikExcelFile } from '../../utils/dapodikImporter';
 import {
+  exportClassSubjectTemplateXlsx,
+  importClassSubjectsFromXlsx,
+} from '../../utils/subjectExcelHelper';
+import {
   exportAccountTemplateXlsx,
   importAccountsFromXlsx,
 } from '../../utils/accountExcelHelper';
@@ -34,7 +38,7 @@ function suggestNextAcademicYear(curYear = '2026/2027') {
   return `${Number(m[1]) + 1}/${Number(m[2]) + 1}`;
 }
 
-function projectNextClass(curClassId, classes = []) {
+function projectNextClass(curClassId) {
   const m = String(curClassId).match(/^(.*?)(\d+)(.*)$/);
   if (!m) return { targetClassId: curClassId, graduated: false };
   const prefix = m[1];
@@ -43,11 +47,7 @@ function projectNextClass(curClassId, classes = []) {
   if (grade >= 6) {
     return { targetClassId: curClassId, graduated: true };
   }
-  const exactNext = `${prefix}${grade + 1}${suffix}`;
-  const found = classes.find((c) => c.id === exactNext || c.nama === exactNext);
-  if (found) return { targetClassId: found.id, graduated: false };
-  const sameGrade = classes.find((c) => Number(c.tingkat) === grade + 1);
-  return { targetClassId: sameGrade ? sameGrade.id : curClassId, graduated: false };
+  return { targetClassId: `${prefix}${grade + 1}${suffix}`, graduated: false };
 }
 
 export function PromotionArchivePanel({ view = 'all' }) {
@@ -58,6 +58,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
     currentPeriodStore,
     promoteStudentsToNewYear,
     importDapodikStudents,
+    bulkImportClassSubjects,
     bulkImportAbsensi,
     bulkImportProfil,
     bulkImportEkskul,
@@ -66,6 +67,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
   } = useRapor();
 
   const siswaImportRef = useRef(null);
+  const mapelImportRef = useRef(null);
   const absensiImportRef = useRef(null);
   const profilImportRef = useRef(null);
   const ekskulImportRef = useRef(null);
@@ -76,6 +78,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
     suggestNextAcademicYear(data.academicPeriod?.tahunAkademik || '2026/2027')
   );
   const [targetSemester, setTargetSemester] = useState('Ganjil');
+  const [carryOverMapel, setCarryOverMapel] = useState(false);
   const [promotionRows, setPromotionRows] = useState(null);
   const [filterClass, setFilterClass] = useState('ALL');
   const [pindahanList, setPindahanList] = useState([]);
@@ -88,11 +91,18 @@ export function PromotionArchivePanel({ view = 'all' }) {
     sekolahAsal: '',
   });
 
+  const curYear = data.academicPeriod?.tahunAkademik || '2026/2027';
+  const sourceRoster =
+    sourceYear === curYear || !data.yearRosters?.[sourceYear]
+      ? { students: data.students, classes: data.classes }
+      : data.yearRosters[sourceYear];
+
   const handlePullStudents = () => {
-    const rows = data.students
+    const srcStudents = sourceRoster.students || [];
+    const rows = srcStudents
       .filter((st) => st.status !== 'nonaktif')
       .map((st) => {
-        const proj = projectNextClass(st.classId, data.classes);
+        const proj = projectNextClass(st.classId);
         return {
           studentId: st.id,
           nama: st.nama,
@@ -105,8 +115,10 @@ export function PromotionArchivePanel({ view = 'all' }) {
       });
     setPromotionRows(rows);
     addToast(
-      `Berhasil menarik ${rows.length} siswa dari TA ${sourceYear} dengan proyeksi kenaikan jenjang.`,
-      'success'
+      rows.length
+        ? `Berhasil menarik ${rows.length} siswa dari TA ${sourceYear} dengan proyeksi kenaikan kelas otomatis.`
+        : `Belum ada siswa aktif di TA ${sourceYear}.`,
+      rows.length ? 'success' : 'info'
     );
   };
 
@@ -127,7 +139,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
 
   const handleCommitPromotion = () => {
     if (!promotionRows) {
-      addToast('Klik "Tarik Data Siswa" terlebih dahulu.', 'error');
+      addToast('Klik "Tarik & Proyeksi Naik Jenjang" terlebih dahulu.', 'error');
       return;
     }
     promoteStudentsToNewYear({
@@ -136,10 +148,19 @@ export function PromotionArchivePanel({ view = 'all' }) {
       targetSemester,
       promotionRows,
       pindahanStudents: pindahanList,
+      carryOverMapel,
     });
     setPromotionRows(null);
     setPindahanList([]);
   };
+
+  const promoClassOptions = Array.from(
+    new Set([
+      ...(data.classes || []).map((c) => c.id),
+      ...(sourceRoster.classes || []).map((c) => c.id),
+      ...(promotionRows || []).map((r) => r.targetClassId).filter(Boolean),
+    ])
+  ).sort();
 
   const activeStudents = data.students.filter(
     (s) => s.status !== 'nonaktif' && s.classId === activeClassId
@@ -389,14 +410,68 @@ export function PromotionArchivePanel({ view = 'all' }) {
               </div>
             </div>
 
-            {/* 5. Akun Guru & Orang Tua */}
-            <div className="p-3.5 rounded-2xl bg-[#EFF5FB] border border-[#D7E4F0] flex flex-col justify-between gap-2.5 sm:col-span-2 lg:col-span-2">
+            {/* 5. Kelompok Mapel per Kelas */}
+            <div className="p-3.5 rounded-2xl bg-[#EEF6F0] border border-[#CDE2D3] flex flex-col justify-between gap-2.5">
               <div>
                 <h5 className="text-xs font-extrabold text-navy-800">
-                  5. Akun Pengguna (Guru, Kepala Sekolah &amp; Orang Tua)
+                  5. Kelompok Mapel per Kelas
                 </h5>
                 <p className="text-[11px] text-slate-600 mt-0.5">
-                  Template pembuatan username, email &amp; password masal beserta mapping kelas/mapel.
+                  Daftar mata pelajaran, KKM, bobot &amp; pengampu per kelas.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={async () => {
+                    await exportClassSubjectTemplateXlsx({
+                      classes: data.classes,
+                      periodStore: currentPeriodStore,
+                      masterSubjects: data.masterSubjects,
+                    });
+                    addToast('Template & Ekspor Kelompok Mapel (.xlsx) diunduh.', 'success');
+                  }}
+                >
+                  Ekspor / Template
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => mapelImportRef.current?.click()}
+                >
+                  Import
+                </Button>
+                <input
+                  ref={mapelImportRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const rows = await importClassSubjectsFromXlsx(file);
+                      bulkImportClassSubjects(rows, false);
+                    } catch (err) {
+                      addToast(err.message, 'error');
+                    }
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+              </div>
+            </div>
+
+            {/* 6. Akun Guru & Orang Tua */}
+            <div className="p-3.5 rounded-2xl bg-[#EFF5FB] border border-[#D7E4F0] flex flex-col justify-between gap-2.5">
+              <div>
+                <h5 className="text-xs font-extrabold text-navy-800">
+                  6. Akun Guru &amp; Orang Tua
+                </h5>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Template pembuatan akun, status keaktifan &amp; mapping kelas/mapel.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -551,17 +626,19 @@ export function PromotionArchivePanel({ view = 'all' }) {
                     onChange={(e) => setPindahanForm((f) => ({ ...f, nisn: e.target.value }))}
                     className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-xl"
                   />
-                  <select
+                  <input
+                    type="text"
+                    list="promo-pindahan-classes"
+                    placeholder="Kelas tujuan (mis. Kelas 2A)"
                     value={pindahanForm.classId}
                     onChange={(e) => setPindahanForm((f) => ({ ...f, classId: e.target.value }))}
                     className="px-3 py-1.5 text-xs font-bold bg-white border border-slate-200 rounded-xl"
-                  >
-                    {data.classes.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nama}
-                      </option>
+                  />
+                  <datalist id="promo-pindahan-classes">
+                    {promoClassOptions.map((cid) => (
+                      <option key={cid} value={cid} />
                     ))}
-                  </select>
+                  </datalist>
                   <Button type="submit" size="xs" variant="secondary" icon={UserPlus}>
                     + Pindahan
                   </Button>
@@ -589,6 +666,18 @@ export function PromotionArchivePanel({ view = 'all' }) {
               </form>
 
               {/* Konfirmasi Daftar Siswa & Keaktifan */}
+              <label className="flex items-center gap-2 p-3 rounded-xl bg-[#EEF6F0] border border-[#CDE2D3] text-xs font-semibold text-forest-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={carryOverMapel}
+                  onChange={(e) => setCarryOverMapel(e.target.checked)}
+                  className="rounded text-primary-600"
+                />
+                <span>
+                  Ikutkan daftar Kelompok Mapel dari tahun sebelumnya (nilai &amp; absensi tetap kosong; jika tidak dicentang, tahun baru mulai dari 0 mapel)
+                </span>
+              </label>
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-slate-600">Filter Asal:</span>
@@ -598,7 +687,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
                     className="px-3 py-1.5 text-xs font-bold border border-slate-200 rounded-xl bg-white"
                   >
                     <option value="ALL">Semua Kelas ({promotionRows.length} siswa)</option>
-                    {data.classes.map((c) => (
+                    {(sourceRoster.classes || []).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.nama}
                       </option>
@@ -634,8 +723,10 @@ export function PromotionArchivePanel({ view = 'all' }) {
                         <td className="py-2 px-3 font-mono text-slate-500">{row.nis}</td>
                         <td className="py-2 px-3 font-semibold text-slate-600">{row.sourceClassId}</td>
                         <td className="py-2 px-3">
-                          <select
+                          <input
+                            type="text"
                             disabled={!row.aktif}
+                            list="promo-target-classes-list"
                             value={row.targetClassId}
                             onChange={(e) =>
                               setPromotionRows((prev) =>
@@ -646,14 +737,8 @@ export function PromotionArchivePanel({ view = 'all' }) {
                                 )
                               )
                             }
-                            className="px-2.5 py-1 text-xs font-bold border border-slate-200 rounded-lg bg-white disabled:bg-slate-100"
-                          >
-                            {data.classes.map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.nama}
-                              </option>
-                            ))}
-                          </select>
+                            className="px-2.5 py-1 text-xs font-bold border border-slate-200 rounded-lg bg-white disabled:bg-slate-100 w-32"
+                          />
                         </td>
                         <td className="py-2 px-3 text-center">
                           <button
@@ -678,6 +763,11 @@ export function PromotionArchivePanel({ view = 'all' }) {
                     ))}
                   </tbody>
                 </table>
+                <datalist id="promo-target-classes-list">
+                  {promoClassOptions.map((cid) => (
+                    <option key={cid} value={cid} />
+                  ))}
+                </datalist>
               </div>
             </div>
           )}

@@ -125,11 +125,12 @@ function syncReadableSheets(ss, data) {
   syncSettingsSheet_(ss, data);
 
   // 2. AKUN_PENGGUNA
-  const akunRows = [['ID', 'ROLE', 'USERNAME', 'EMAIL', 'NAMA', 'JABATAN', 'KELAS_DITUGASKAN', 'MAPEL_DITUGASKAN']];
+  const akunRows = [['ID', 'ROLE', 'STATUS', 'USERNAME', 'EMAIL', 'NAMA', 'JABATAN', 'KELAS_DITUGASKAN', 'MAPEL_DITUGASKAN']];
   (data.users || []).forEach(function (u) {
     akunRows.push([
       safeSheetCell(u.id || ''),
       safeSheetCell(u.role || ''),
+      safeSheetCell(u.status === 'nonaktif' ? 'Nonaktif' : 'Aktif'),
       safeSheetCell(u.username || ''),
       safeSheetCell(u.email || ''),
       safeSheetCell(u.nama || ''),
