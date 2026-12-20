@@ -101,8 +101,8 @@ export async function exportAccountTemplateBuffer({
 
   // Sheet 2: AKUN_ORANG_TUA
   const ortuRows = [
-    ['PETUNJUK: Isi USERNAME ORANG TUA, EMAIL ORANG TUA (untuk Lupa Password), dan PASSWORD. Siswa dicocokkan via NIS / NISN / Nama.'],
-    ['NO', 'NIS', 'NISN', 'NAMA SISWA', 'ROMBEL', 'USERNAME ORANG TUA', 'EMAIL ORANG TUA', 'PASSWORD'],
+    ['PETUNJUK: Isi USERNAME ORANG TUA, EMAIL ORANG TUA (untuk Lupa Password), PASSWORD, dan STATUS KEAKTIFAN (Aktif/Nonaktif). Siswa dicocokkan via NIS / NISN / Nama.'],
+    ['NO', 'NIS', 'NISN', 'NAMA SISWA', 'ROMBEL', 'USERNAME ORANG TUA', 'EMAIL ORANG TUA', 'PASSWORD', 'STATUS KEAKTIFAN'],
   ];
 
   const activeStudents = (students || []).filter((s) => s.status !== 'nonaktif');
@@ -120,11 +120,12 @@ export async function exportAccountTemplateBuffer({
         existingOrtu?.username || (st.nis ? `ortu.${st.nis}` : ''),
         existingOrtu?.email || '',
         existingOrtu?.password || '123456',
+        existingOrtu?.status === 'nonaktif' ? 'Nonaktif' : 'Aktif',
       ]);
     });
   } else {
     for (let i = 1; i <= 15; i++) {
-      ortuRows.push([i, '', '', '', '', '', '', '']);
+      ortuRows.push([i, '', '', '', '', '', '', '', 'Aktif']);
     }
   }
 
@@ -138,11 +139,13 @@ export async function exportAccountTemplateBuffer({
     { wch: 22 },
     { wch: 28 },
     { wch: 16 },
+    { wch: 18 },
   ];
   XLSX.utils.book_append_sheet(wb, wsOrtu, 'AKUN_ORANG_TUA');
 
   const classList = classes.map((c) => c.id).filter(Boolean);
   const subjList = masterSubjects.map((m) => m.kode).filter(Boolean);
+  const maxOrtuRow = Math.max(ortuRows.length + 10, 40);
 
   return buildWorkbookWithDropdownsBuffer(wb, {
     0: [
@@ -176,6 +179,25 @@ export async function exportAccountTemplateBuffer({
         sqref: 'I3:I40',
         values: ['Aktif', 'Nonaktif'],
         promptTitle: 'Status Keaktifan Guru',
+        prompt: 'Pilih Aktif atau Nonaktif',
+      },
+    ],
+    1: [
+      ...(classList.length
+        ? [
+            {
+              sqref: `E3:E${maxOrtuRow}`,
+              values: classList,
+              errorStyle: 'information',
+              promptTitle: 'Rombel Siswa',
+              prompt: 'Kelas siswa terdaftar',
+            },
+          ]
+        : []),
+      {
+        sqref: `I3:I${maxOrtuRow}`,
+        values: ['Aktif', 'Nonaktif'],
+        promptTitle: 'Status Akun Orang Tua',
         prompt: 'Pilih Aktif atau Nonaktif',
       },
     ],
@@ -288,6 +310,8 @@ export function parseAccountsWorkbookBuffer(arrayBuffer, { students = [] } = {})
       const username = String(r[5] || '').trim();
       const email = String(r[6] || '').trim();
       const password = String(r[7] || '').trim();
+      const rawStatus = String(r[8] || 'Aktif').trim().toLowerCase();
+      const status = rawStatus.includes('non') ? 'nonaktif' : 'aktif';
 
       if (!username && !email) continue;
       if (!nis && !nisn && !nama) continue;
@@ -309,6 +333,7 @@ export function parseAccountsWorkbookBuffer(arrayBuffer, { students = [] } = {})
         username: username || email,
         email,
         password: password || '123456',
+        status,
       });
     }
   }

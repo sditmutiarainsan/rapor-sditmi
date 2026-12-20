@@ -42,7 +42,10 @@ export async function buildWorkbookWithDropdownsBuffer(wb, sheetValidations = {}
 
     let xml = await fileObj.async('string');
     const validItems = validations.filter((v) => {
-      if (!v.sqref || !Array.isArray(v.values) || v.values.length === 0) return false;
+      if (!v.sqref) return false;
+      if (v.formula1Ref) return true;
+      if (v.validationType === 'whole' || v.validationType === 'decimal') return true;
+      if (!Array.isArray(v.values) || v.values.length === 0) return false;
       const joined = v.values.join(',');
       return joined.length <= 245;
     });
@@ -50,12 +53,20 @@ export async function buildWorkbookWithDropdownsBuffer(wb, sheetValidations = {}
 
     const dvTags = validItems
       .map((v) => {
-        const listStr = escapeXml(`"${v.values.join(',')}"`);
+        const dvType = v.validationType || 'list';
         const errStyle = v.errorStyle || 'stop';
         const promptAttr = v.prompt
-          ? ` promptTitle="${escapeXml(v.promptTitle || 'Pilihan')}" prompt="${escapeXml(v.prompt)}"`
+          ? ` promptTitle="${escapeXml(v.promptTitle || 'Panduan Isi')}" prompt="${escapeXml(v.prompt)}"`
           : '';
-        return `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorStyle="${errStyle}"${promptAttr} sqref="${v.sqref}"><formula1>${listStr}</formula1></dataValidation>`;
+        if (dvType === 'whole' || dvType === 'decimal') {
+          const minVal = v.min ?? 0;
+          const maxVal = v.max ?? 100;
+          return `<dataValidation type="${dvType}" operator="between" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorStyle="${errStyle}"${promptAttr} sqref="${v.sqref}"><formula1>${minVal}</formula1><formula2>${maxVal}</formula2></dataValidation>`;
+        }
+        const formulaBody = v.formula1Ref
+          ? escapeXml(v.formula1Ref)
+          : escapeXml(`"${v.values.join(',')}"`);
+        return `<dataValidation type="list" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorStyle="${errStyle}"${promptAttr} sqref="${v.sqref}"><formula1>${formulaBody}</formula1></dataValidation>`;
       })
       .join('');
 
@@ -96,6 +107,16 @@ function findCol(lowerHeaders, candidates) {
   return -1;
 }
 
+function findHeaderRowIndex(matrix, requiredCandidates = ['nama']) {
+  for (let i = 0; i < Math.min(10, matrix.length); i++) {
+    const lh = (matrix[i] || []).map((c) => String(c || '').trim().toLowerCase());
+    if (requiredCandidates.every((kw) => lh.some((h) => h === kw || h.includes(kw)))) {
+      return i;
+    }
+  }
+  return 0;
+}
+
 function buildStudentMatcher(students) {
   const byNisn = new Map(students.filter((s) => s.nisn).map((s) => [String(s.nisn).trim(), s]));
   const byNis = new Map(students.filter((s) => s.nis).map((s) => [String(s.nis).trim(), s]));
@@ -108,9 +129,12 @@ function buildStudentMatcher(students) {
 }
 
 /**
- * 1. Template Database Siswa (dengan Dropdown JK & Rombel Saat Ini)
+ * 1. Template Database Siswa (dengan Petunjuk Pengisian, Header Jelas & Dropdown JK / Agama / Rombel)
  */
 export async function exportSiswaTemplateXlsx({ students = [], classes = [], classId = '' }) {
+  const petunjuk = [
+    'PETUNJUK PENGISIAN: Jangan ubah judul kolom di baris ke-2. Isi Nama, NIPD/NISN, pilih JK (L/P), Agama, serta Rombel Saat Ini (kelas otomatis dibuat bila belum ada).',
+  ];
   const headers = [
     'No',
     'Nama',
@@ -131,6 +155,7 @@ export async function exportSiswaTemplateXlsx({ students = [], classes = [], cla
     'Rombel Saat Ini',
   ];
 
+  const defaultClass = classId || classes[0]?.id || 'Kelas 1A';
   const source = classId ? students.filter((s) => s.classId === classId) : students;
   const rows =
     source.length > 0
@@ -151,7 +176,7 @@ export async function exportSiswaTemplateXlsx({ students = [], classes = [], cla
           st.ibu?.nama || '',
           st.ibu?.pekerjaan || '',
           st.sekolahAsal || '',
-          st.classId || 'Kelas 1A',
+          st.classId || defaultClass,
         ])
       : [
           [
@@ -171,29 +196,65 @@ export async function exportSiswaTemplateXlsx({ students = [], classes = [], cla
             'Nama Ibu',
             'Ibu Rumah Tangga',
             'TK Mutiara',
-            'Kelas 1A',
+            defaultClass,
           ],
         ];
 
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  ws['!cols'] = headers.map((_, i) => ({ wch: i === 1 || i === 9 ? 28 : 16 }));
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'DATA_SISWA');
+  const ws = XLSX.utils.aoa_to_sheet([petunjuk, headers, ...rows]);
+  ws['!cols'] = headers.map((_, i) => ({ wch: i === 1 || i === 9 ? 28 : 17 }));
 
-  const maxRow = Math.max(rows.length + 20, 50);
   const classOptions = classes.length
     ? classes.map((c) => c.id)
     : Array.from(new Set(students.map((s) => s.classId).filter(Boolean)));
+  const wsGuide = XLSX.utils.aoa_to_sheet([
+    ['PANDUAN KOLOM TEMPLATE DATA SISWA E-RAPOR'],
+    ['KOLOM', 'KETERANGAN / ATURAN PENGISIAN'],
+    ['Nama', 'Wajib diisi nama lengkap peserta didik.'],
+    ['NIPD / NISN', 'Nomor induk siswa / NISN resmi (dipakai mencocokkan nilai & akun orang tua).'],
+    ['JK', 'Dropdown: pilih L (Laki-laki) atau P (Perempuan).'],
+    ['Tanggal Lahir', 'Format disarankan YYYY-MM-DD (mis. 2019-05-12).'],
+    ['Agama', 'Dropdown: Islam, Kristen, Katolik, Hindu, Buddha, Konghucu.'],
+    ['Rombel Saat Ini', 'Nama kelas siswa (mis. Kelas 1A). Jika belum ada di sistem, kelas otomatis terbuat saat diimpor.'],
+    [],
+    ['DAFTAR KELAS TERSEDIA SAAT INI'],
+    ...(classOptions.length ? classOptions.map((c) => [c]) : [['(Belum ada kelas, isi nama kelas baru di kolom Rombel Saat Ini)']]),
+  ]);
+  wsGuide['!cols'] = [{ wch: 24 }, { wch: 70 }];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'DATA_SISWA');
+  XLSX.utils.book_append_sheet(wb, wsGuide, 'PANDUAN_SISWA');
+
+  const maxRow = Math.max(rows.length + 30, 60);
   const validations = [
-    { sqref: `E2:E${maxRow}`, values: ['L', 'P'], promptTitle: 'Jenis Kelamin', prompt: 'Pilih L atau P' },
+    { sqref: `E3:E${maxRow}`, values: ['L', 'P'], promptTitle: 'Jenis Kelamin', prompt: 'Pilih L atau P' },
+    {
+      sqref: `I3:I${maxRow}`,
+      values: ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'],
+      errorStyle: 'information',
+      promptTitle: 'Agama',
+      prompt: 'Pilih agama dari daftar atau ketik manual',
+    },
   ];
   if (classOptions.length > 0) {
-    validations.push({
-      sqref: `Q2:Q${maxRow}`,
-      values: classOptions,
-      promptTitle: 'Rombel',
-      prompt: 'Pilih kelas tujuan',
-    });
+    const joined = classOptions.join(',');
+    validations.push(
+      joined.length <= 245
+        ? {
+            sqref: `Q3:Q${maxRow}`,
+            values: classOptions,
+            errorStyle: 'information',
+            promptTitle: 'Rombel Saat Ini',
+            prompt: 'Pilih rombel yang ada atau ketik kelas baru',
+          }
+        : {
+            sqref: `Q3:Q${maxRow}`,
+            formula1Ref: `PANDUAN_SISWA!$A$11:$A$${10 + classOptions.length}`,
+            errorStyle: 'information',
+            promptTitle: 'Rombel Saat Ini',
+            prompt: 'Pilih rombel dari daftar atau ketik kelas baru',
+          }
+    );
   }
 
   await downloadWorkbookWithDropdowns(
@@ -204,10 +265,13 @@ export async function exportSiswaTemplateXlsx({ students = [], classes = [], cla
 }
 
 /**
- * 2. Template & Import Kehadiran Bulanan (S, I, A)
+ * 2. Template & Import Kehadiran Bulanan (dengan Petunjuk, Header & Validasi Angka 0-31)
  */
-export function exportAbsensiTemplateXlsx({ classId, students, absensiMap, semester = 'Ganjil' }) {
+export async function exportAbsensiTemplateXlsx({ classId, students, absensiMap, semester = 'Ganjil' }) {
   const months = semester === 'Genap' ? MONTHS_GENAP : MONTHS_GANJIL;
+  const petunjuk = [
+    `PETUNJUK PENGISIAN (${classId || 'Kelas'} - Semester ${semester}): Isi angka bulat jumlah hari Sakit (S), Izin (I), dan Alpha (A) pada baris siswa. Jangan ubah kolom NO, NIS, NISN, atau header baris ke-2.`,
+  ];
   const header1 = [
     'NO',
     'NIS',
@@ -226,17 +290,36 @@ export function exportAbsensiTemplateXlsx({ classId, students, absensiMap, semes
     ];
   });
 
-  const ws = XLSX.utils.aoa_to_sheet([header1, ...rows]);
+  const ws = XLSX.utils.aoa_to_sheet([petunjuk, header1, ...rows]);
   ws['!cols'] = [
     { wch: 5 },
     { wch: 12 },
     { wch: 14 },
     { wch: 30 },
-    ...months.flatMap(() => [{ wch: 11 }, { wch: 11 }, { wch: 11 }]),
+    ...months.flatMap(() => [{ wch: 12 }, { wch: 12 }, { wch: 12 }]),
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'KEHADIRAN');
-  XLSX.writeFile(wb, `Template_Kehadiran_${semester}_${classId.replace(/\s+/g, '_')}.xlsx`);
+
+  const lastRow = Math.max(rows.length + 2, 3);
+  const lastCol = colIndexToLetter(3 + months.length * 3);
+  await downloadWorkbookWithDropdowns(
+    wb,
+    `Template_Kehadiran_${semester}_${(classId || 'Kelas').replace(/\s+/g, '_')}.xlsx`,
+    {
+      0: [
+        {
+          sqref: `E3:${lastCol}${lastRow}`,
+          validationType: 'whole',
+          min: 0,
+          max: 31,
+          errorStyle: 'warning',
+          promptTitle: 'Jumlah Hari (S/I/A)',
+          prompt: 'Masukkan angka bulat 0 s/d 31 hari dalam satu bulan',
+        },
+      ],
+    }
+  );
 }
 
 export async function importAbsensiXlsx(file, { students, semester = 'Ganjil' }) {
@@ -246,7 +329,8 @@ export async function importAbsensiXlsx(file, { students, semester = 'Ganjil' })
   const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (matrix.length < 2) throw new Error('File kehadiran kosong.');
 
-  const lowerHeaders = matrix[0].map((c) => String(c).trim().toLowerCase());
+  const headerIdx = findHeaderRowIndex(matrix, ['nama']);
+  const lowerHeaders = matrix[headerIdx].map((c) => String(c).trim().toLowerCase());
   const colNis = findCol(lowerHeaders, ['nis', 'nipd']);
   const colNisn = findCol(lowerHeaders, ['nisn']);
   const colNama = findCol(lowerHeaders, ['nama']);
@@ -264,7 +348,7 @@ export async function importAbsensiXlsx(file, { students, semester = 'Ganjil' })
 
   const matchStudent = buildStudentMatcher(students);
   const updates = [];
-  for (let r = 1; r < matrix.length; r++) {
+  for (let r = headerIdx + 1; r < matrix.length; r++) {
     const row = matrix[r];
     const st = matchStudent(
       colNisn !== -1 ? row[colNisn] : '',
@@ -284,7 +368,7 @@ export async function importAbsensiXlsx(file, { students, semester = 'Ganjil' })
 }
 
 /**
- * 3. Template & Import Ekstrakurikuler (dengan Dropdown YA/TIDAK)
+ * 3. Template & Import Ekstrakurikuler (dengan Petunjuk, Header, Dropdown YA/TIDAK & Validasi Nilai)
  */
 export async function exportEkskulTemplateXlsx({
   classId,
@@ -293,6 +377,9 @@ export async function exportEkskulTemplateXlsx({
   ekskulDataMap,
   subPeriode = 'SAS',
 }) {
+  const petunjuk = [
+    `PETUNJUK PENGISIAN (${ekskul.nama} • ${classId} • ${subPeriode}): Pilih AKTIF = YA / TIDAK pada dropdown kolom E, lalu isi JML PERTEMUAN, S/I/A, dan Nilai 0-100.`,
+  ];
   const headers = [
     'NO',
     'NIS',
@@ -325,7 +412,7 @@ export async function exportEkskulTemplateXlsx({
     ];
   });
 
-  const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+  const ws = XLSX.utils.aoa_to_sheet([petunjuk, headers, ...rows]);
   ws['!cols'] = [
     { wch: 5 },
     { wch: 12 },
@@ -336,24 +423,42 @@ export async function exportEkskulTemplateXlsx({
     { wch: 6 },
     { wch: 6 },
     { wch: 6 },
-    { wch: 14 },
-    { wch: 16 },
+    { wch: 15 },
+    { wch: 17 },
     { wch: 14 },
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'EKSKUL');
 
-  const lastRow = Math.max(rows.length + 1, 2);
+  const lastRow = Math.max(rows.length + 2, 3);
   await downloadWorkbookWithDropdowns(
     wb,
-    `Template_Ekskul_${ekskul.nama.replace(/\s+/g, '_')}_${subPeriode}_${classId.replace(/\s+/g, '_')}.xlsx`,
+    `Template_Ekskul_${ekskul.nama.replace(/\s+/g, '_')}_${subPeriode}_${(classId || 'Kelas').replace(/\s+/g, '_')}.xlsx`,
     {
       0: [
         {
-          sqref: `E2:E${lastRow}`,
+          sqref: `E3:E${lastRow}`,
           values: ['YA', 'TIDAK'],
-          promptTitle: 'Keaktifan',
-          prompt: 'Pilih YA atau TIDAK',
+          promptTitle: 'Keaktifan Ekskul',
+          prompt: 'Pilih YA (mengikuti) atau TIDAK',
+        },
+        {
+          sqref: `F3:I${lastRow}`,
+          validationType: 'whole',
+          min: 0,
+          max: 100,
+          errorStyle: 'warning',
+          promptTitle: 'Kehadiran Ekskul',
+          prompt: 'Isi angka bulat jumlah pertemuan / S / I / A',
+        },
+        {
+          sqref: `J3:L${lastRow}`,
+          validationType: 'decimal',
+          min: 0,
+          max: 100,
+          errorStyle: 'warning',
+          promptTitle: 'Skor Nilai (0-100)',
+          prompt: 'Isi nilai angka 0 s/d 100',
         },
       ],
     }
@@ -367,7 +472,8 @@ export async function importEkskulXlsx(file, { students }) {
   const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (matrix.length < 2) throw new Error('File ekstrakurikuler kosong.');
 
-  const lh = matrix[0].map((c) => String(c).trim().toLowerCase());
+  const headerIdx = findHeaderRowIndex(matrix, ['nama']);
+  const lh = matrix[headerIdx].map((c) => String(c).trim().toLowerCase());
   const colNis = findCol(lh, ['nis']);
   const colNisn = findCol(lh, ['nisn']);
   const colNama = findCol(lh, ['nama']);
@@ -382,7 +488,7 @@ export async function importEkskulXlsx(file, { students }) {
 
   const matchStudent = buildStudentMatcher(students);
   const updates = [];
-  for (let r = 1; r < matrix.length; r++) {
+  for (let r = headerIdx + 1; r < matrix.length; r++) {
     const row = matrix[r];
     const st = matchStudent(
       colNisn !== -1 ? row[colNisn] : '',
@@ -412,7 +518,7 @@ export async function importEkskulXlsx(file, { students }) {
 }
 
 /**
- * 4. Template & Import Profil Lulusan (Dropdown 1,2,3,4)
+ * 4. Template & Import Profil Lulusan (dengan Petunjuk, Header, Panduan Rubrik & Dropdown 1,2,3,4)
  */
 export async function exportProfilTemplateXlsx({
   classId,
@@ -420,6 +526,9 @@ export async function exportProfilTemplateXlsx({
   profilRubrik,
   profilNilaiMap,
 }) {
+  const petunjuk = [
+    `PETUNJUK PENGISIAN (${classId || 'Kelas'}): Pilih angka skor 1 s/d 4 pada dropdown kolom dimensi. Jangan ubah header baris ke-2.`,
+  ];
   const headers = ['NO', 'NIS', 'NISN', 'NAMA SISWA', ...profilRubrik.map((d) => d.dimensi || d.nama)];
   const infoRow = ['-', '-', '-', 'Pilih dropdown 1 s/d 4 pada setiap dimensi', ...profilRubrik.map(() => '1 - 4')];
   const rows = students.map((st) => {
@@ -427,23 +536,43 @@ export async function exportProfilTemplateXlsx({
     return [st.no, st.nis || '', st.nisn || '', st.nama, ...profilRubrik.map((d) => pn[d.id] ?? 3)];
   });
 
-  const ws = XLSX.utils.aoa_to_sheet([headers, infoRow, ...rows]);
-  ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 14 }, { wch: 28 }, ...profilRubrik.map(() => ({ wch: 20 }))];
+  const ws = XLSX.utils.aoa_to_sheet([petunjuk, headers, infoRow, ...rows]);
+  ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 14 }, { wch: 28 }, ...profilRubrik.map(() => ({ wch: 22 }))];
+
+  const wsRubrik = XLSX.utils.aoa_to_sheet([
+    ['PANDUAN SKOR RUBRIK PROFIL LULUSAN'],
+    ['DIMENSI', 'ASPEK', 'SKOR 4 (Sangat Baik)', 'SKOR 3 (Baik)', 'SKOR 2 (Cukup)', 'SKOR 1 (Kurang)'],
+    ...profilRubrik.map((d) => [
+      d.dimensi || d.nama || '',
+      d.aspek || '',
+      d.rubrik?.['4']?.deskripsi || 'Sangat Baik',
+      d.rubrik?.['3']?.deskripsi || 'Baik',
+      d.rubrik?.['2']?.deskripsi || 'Cukup',
+      d.rubrik?.['1']?.deskripsi || 'Kurang',
+    ]),
+  ]);
+  wsRubrik['!cols'] = [{ wch: 26 }, { wch: 32 }, { wch: 30 }, { wch: 30 }, { wch: 30 }, { wch: 30 }];
+
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'PROFIL_LULUSAN');
+  XLSX.utils.book_append_sheet(wb, wsRubrik, 'PANDUAN_RUBRIK');
 
-  const lastRow = Math.max(rows.length + 2, 3);
+  const lastRow = Math.max(rows.length + 3, 4);
   const lastCol = colIndexToLetter(3 + Math.max(1, profilRubrik.length));
-  await downloadWorkbookWithDropdowns(wb, `Template_Profil_Lulusan_${classId.replace(/\s+/g, '_')}.xlsx`, {
-    0: [
-      {
-        sqref: `E3:${lastCol}${lastRow}`,
-        values: ['1', '2', '3', '4'],
-        promptTitle: 'Skor Dimensi',
-        prompt: '1=Kurang, 2=Cukup, 3=Baik, 4=Sangat Baik',
-      },
-    ],
-  });
+  await downloadWorkbookWithDropdowns(
+    wb,
+    `Template_Profil_Lulusan_${(classId || 'Kelas').replace(/\s+/g, '_')}.xlsx`,
+    {
+      0: [
+        {
+          sqref: `E4:${lastCol}${lastRow}`,
+          values: ['1', '2', '3', '4'],
+          promptTitle: 'Skor Dimensi',
+          prompt: '1=Kurang, 2=Cukup, 3=Baik, 4=Sangat Baik',
+        },
+      ],
+    }
+  );
 }
 
 export async function importProfilXlsx(file, { students, profilRubrik }) {
@@ -453,7 +582,8 @@ export async function importProfilXlsx(file, { students, profilRubrik }) {
   const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
   if (matrix.length < 2) throw new Error('File profil kosong.');
 
-  const lh = matrix[0].map((c) => String(c).trim().toLowerCase());
+  const headerIdx = findHeaderRowIndex(matrix, ['nama']);
+  const lh = matrix[headerIdx].map((c) => String(c).trim().toLowerCase());
   const colNis = findCol(lh, ['nis']);
   const colNisn = findCol(lh, ['nisn']);
   const colNama = findCol(lh, ['nama']);
@@ -470,7 +600,7 @@ export async function importProfilXlsx(file, { students, profilRubrik }) {
 
   const matchStudent = buildStudentMatcher(students);
   const updates = [];
-  for (let r = 1; r < matrix.length; r++) {
+  for (let r = headerIdx + 1; r < matrix.length; r++) {
     const row = matrix[r];
     const namaStr = colNama !== -1 ? String(row[colNama] || '').trim() : '';
     if (!namaStr || namaStr.toLowerCase().includes('pilih dropdown') || namaStr.toLowerCase().includes('isi angka')) {
@@ -570,13 +700,24 @@ export async function buildAnabutTemplateBuffer({ classId, subjectConfig, sessio
 
     // Row 3: Dropdown active TP codes for all item columns
     if (tpCodes.length > 0) {
-      validations.push({
-        sqref: `${firstItemCol}3:${lastItemCol}3`,
-        values: tpCodes,
-        errorStyle: 'stop',
-        promptTitle: 'Kode TP',
-        prompt: 'Pilih TP untuk nomor soal ini',
-      });
+      const joinedTps = tpCodes.join(',');
+      validations.push(
+        joinedTps.length <= 245
+          ? {
+              sqref: `${firstItemCol}3:${lastItemCol}3`,
+              values: tpCodes,
+              errorStyle: 'stop',
+              promptTitle: 'Kode TP',
+              prompt: 'Pilih TP untuk nomor soal ini',
+            }
+          : {
+              sqref: `${firstItemCol}3:${lastItemCol}3`,
+              formula1Ref: `REFERENSI_SOAL_TP!$A$7:$A$${6 + tpCodes.length}`,
+              errorStyle: 'stop',
+              promptTitle: 'Kode TP',
+              prompt: 'Pilih TP dari daftar referensi',
+            }
+      );
     }
 
     // Row 5+: Dropdown B / HB / S (information errorStyle allows custom numeric scores too!)

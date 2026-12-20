@@ -200,7 +200,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
                   variant="outline"
                   icon={Download}
                   onClick={() => {
-                    exportSiswaTemplateXlsx({ students: data.students });
+                    exportSiswaTemplateXlsx({ students: data.students, classes: data.classes });
                     addToast('Template Database Siswa diunduh.', 'success');
                   }}
                 >

@@ -1,11 +1,23 @@
 import * as XLSX from 'xlsx';
 import { calcSubjectResult, roundNum, toNumberOrNull } from './raporCalculations.js';
+import { buildWorkbookWithDropdownsBuffer } from './raporTemplatesHelper.js';
+
+function colIndexToLetter(colIdx) {
+  let temp = colIdx + 1;
+  let letter = '';
+  while (temp > 0) {
+    const rem = (temp - 1) % 26;
+    letter = String.fromCharCode(65 + rem) + letter;
+    temp = Math.floor((temp - 1) / 26);
+  }
+  return letter;
+}
 
 /**
- * Export per-subject Excel template containing all students in the class,
- * per-TP Formatif & Sumatif columns (respecting includeFormatif), UTS/STS, and UAS/SAS.
+ * Export per-subject Excel template containing Petunjuk row, exact Headers,
+ * per-TP Formatif & Sumatif columns, UTS/STS, UAS/SAS, and Excel 0-100 validation triggers.
  */
-export function exportMapelTemplateXlsx({ classId, subjectConfig, students, gradesMap }) {
+export async function exportMapelTemplateXlsx({ classId, subjectConfig, students, gradesMap }) {
   const babs = subjectConfig.babs || [];
   const includeFormatif = subjectConfig.includeFormatif !== false;
   const wTpFmt = subjectConfig.bobotTp?.formatif ?? 50;
@@ -26,12 +38,15 @@ export function exportMapelTemplateXlsx({ classId, subjectConfig, students, grad
     : allTps.map((t) => `[Terkunci - Isi via /anabut] ${t.babNama} • Sumatif 100%`);
 
   // Sheet 1: INPUT_NILAI
+  const petunjukRow = [
+    `PETUNJUK PENGISIAN (${subjectConfig.nama} • ${classId}): Isi nilai 0-100 pada kolom Formatif TP, UTS/STS, dan UAS/SAS. Kolom [Terkunci - Isi via /anabut] otomatis disinkronkan dari menu /anabut.`,
+  ];
   const headerRow1 = ['NO', 'NIS', 'NISN', 'NAMA SISWA', ...tpHeaders, 'UTS / STS', 'UAS / SAS'];
   const headerRow2 = [
     '-',
     '-',
     '-',
-    'Keterangan (Jangan ubah baris 1)',
+    'Keterangan (Jangan ubah baris ke-2)',
     ...tpSubHeaders,
     `Bobot ${subjectConfig.bobot?.sts ?? 20}%`,
     `Bobot ${subjectConfig.bobot?.sas ?? 20}%`,
@@ -49,13 +64,13 @@ export function exportMapelTemplateXlsx({ classId, subjectConfig, students, grad
     return [st.no, st.nis || '', st.nisn || '', st.nama, ...tpCells, g.sts ?? '', g.sas ?? ''];
   });
 
-  const wsInput = XLSX.utils.aoa_to_sheet([headerRow1, headerRow2, ...dataRows]);
+  const wsInput = XLSX.utils.aoa_to_sheet([petunjukRow, headerRow1, headerRow2, ...dataRows]);
   wsInput['!cols'] = [
     { wch: 5 },
     { wch: 12 },
     { wch: 14 },
     { wch: 30 },
-    ...tpHeaders.map(() => ({ wch: 17 })),
+    ...tpHeaders.map(() => ({ wch: 18 })),
     { wch: 12 },
     { wch: 12 },
   ];
@@ -83,9 +98,33 @@ export function exportMapelTemplateXlsx({ classId, subjectConfig, students, grad
   XLSX.utils.book_append_sheet(wb, wsInput, 'INPUT_NILAI');
   XLSX.utils.book_append_sheet(wb, wsInfo, 'STRUKTUR_BOBOT');
 
+  const lastRow = Math.max(dataRows.length + 3, 4);
+  const lastScoreCol = colIndexToLetter(3 + tpHeaders.length + 2);
+  const bytes = await buildWorkbookWithDropdownsBuffer(wb, {
+    0: [
+      {
+        sqref: `E4:${lastScoreCol}${lastRow}`,
+        validationType: 'decimal',
+        min: 0,
+        max: 100,
+        errorStyle: 'warning',
+        promptTitle: 'Rentang Nilai (0-100)',
+        prompt: 'Ketik nilai angka 0 s/d 100 (kolom Sumatif TP tetap diisi dari /anabut)',
+      },
+    ],
+  });
+
   const safeClass = classId.replace(/\s+/g, '_');
   const safeSubj = subjectConfig.kode.replace(/[^a-zA-Z0-9]+/g, '_');
-  XLSX.writeFile(wb, `Template_Nilai_${safeSubj}_${safeClass}.xlsx`);
+  const blob = new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Template_Nilai_${safeSubj}_${safeClass}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 /**

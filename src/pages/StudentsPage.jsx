@@ -182,7 +182,11 @@ export function StudentsPage({ onNavigate }) {
               size="sm"
               icon={Download}
               onClick={() => {
-                exportSiswaTemplateXlsx({ students: data.students, classId: activeClassId });
+                exportSiswaTemplateXlsx({
+                  students: data.students,
+                  classes: data.classes,
+                  classId: activeClassId,
+                });
                 addToast(`Template Data Siswa ${activeClassId} diunduh.`, 'success');
               }}
             >

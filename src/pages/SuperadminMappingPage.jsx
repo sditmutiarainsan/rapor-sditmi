@@ -622,7 +622,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
                     variant="outline"
                     icon={Download}
                     onClick={() => {
-                      exportSiswaTemplateXlsx({ students: data.students });
+                      exportSiswaTemplateXlsx({ students: data.students, classes: data.classes });
                       addToast('Template Excel Siswa diunduh.', 'success');
                     }}
                   >
