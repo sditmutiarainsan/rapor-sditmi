@@ -1,5 +1,5 @@
 /**
- * 04_DriveService.gs — Manajemen Folder & Arsip PDF/ZIP/Aset di Google Drive
+ * 04_DriveService.gs — Manajemen Folder, Arsip PDF/ZIP/Aset & Backup JSON di Google Drive
  */
 
 function getOrCreateFolder(parent, name) {
@@ -13,7 +13,8 @@ function ensureDriveTree_() {
   const raporPdf = getOrCreateFolder(root, ERAPOR_CONFIG.DRIVE_SUBFOLDERS.RAPOR_PDF);
   const arsipZip = getOrCreateFolder(root, ERAPOR_CONFIG.DRIVE_SUBFOLDERS.ARSIP_ZIP);
   const assetSekolah = getOrCreateFolder(root, ERAPOR_CONFIG.DRIVE_SUBFOLDERS.ASSET_SEKOLAH);
-  return { root, raporPdf, arsipZip, assetSekolah };
+  const backupDb = getOrCreateFolder(root, ERAPOR_CONFIG.DRIVE_SUBFOLDERS.BACKUP_DB);
+  return { root, raporPdf, arsipZip, assetSekolah, backupDb };
 }
 
 function replaceFileInFolder_(folder, blob) {
@@ -22,6 +23,20 @@ function replaceFileInFolder_(folder, blob) {
     existing.next().setTrashed(true);
   }
   return folder.createFile(blob);
+}
+
+function writeDriveJsonBackup_(jsonStr) {
+  const tree = ensureDriveTree_();
+  const blob = Utilities.newBlob(jsonStr, 'application/json', ERAPOR_CONFIG.DRIVE_BACKUP_FILE);
+  return replaceFileInFolder_(tree.backupDb, blob);
+}
+
+function readDriveJsonBackup_() {
+  const tree = ensureDriveTree_();
+  const iter = tree.backupDb.getFilesByName(ERAPOR_CONFIG.DRIVE_BACKUP_FILE);
+  if (!iter.hasNext()) return null;
+  const content = iter.next().getBlob().getDataAsString('UTF-8');
+  return content ? JSON.parse(content) : null;
 }
 
 function handleSaveRaporPdfToDrive_(body) {

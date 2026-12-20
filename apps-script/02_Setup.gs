@@ -1,6 +1,6 @@
 /**
- * 02_Setup.gs — Setup Database Google Sheets & Struktur Folder Google Drive
- * Dapat dijalankan otomatis saat inisialisasi atau manual via menu "E-Rapor SDIT MI" di Spreadsheet.
+ * 02_Setup.gs — Perakitan Otomatis Seluruh Sheet Database & Folder Google Drive
+ * Cukup jalankan fungsi setupDatabase() satu kali di editor Apps Script.
  */
 
 function onOpen() {
@@ -11,19 +11,19 @@ function onOpen() {
       .addItem('2. Atur API Secret (Opsional)', 'promptApiSecretFromMenu')
       .addToUi();
   } catch (e) {
-    // Abaikan jika dijalankan di luar konteks UI Spreadsheet
+    // Abaikan di luar konteks UI Spreadsheet
   }
 }
 
 function runSetupFromMenu() {
   const res = setupDatabase();
   SpreadsheetApp.getUi().alert(
-    'Setup Berhasil!\n\n' +
+    'Setup Database & Google Drive Berhasil!\n\n' +
       'Spreadsheet: ' +
       res.spreadsheetName +
-      '\nSheet Disiapkan: ' +
-      res.sheetsReady.join(', ') +
-      '\nFolder Drive: ' +
+      '\nTab Database Siap: ' +
+      res.sheetsReady.length +
+      ' sheet\nFolder Drive: ' +
       (res.driveFolderUrl || '(Siap)')
   );
 }
@@ -32,7 +32,7 @@ function promptApiSecretFromMenu() {
   const ui = SpreadsheetApp.getUi();
   const prompt = ui.prompt(
     'Atur API Secret E-Rapor',
-    'Masukkan sandi rahasia API (kosongkan untuk menonaktifkan):',
+    'Masukkan sandi rahasia API (samakan dengan VITE_GAS_SECRET di Cloudflare, atau kosongkan untuk tanpa secret):',
     ui.ButtonSet.OK_CANCEL
   );
   if (prompt.getSelectedButton() === ui.Button.OK) {
@@ -69,16 +69,23 @@ function initHeaderIfEmpty_(ss, sheetName, headers) {
 }
 
 /**
- * Setup seluruh tab database Google Sheets dan seluruh folder Google Drive sekaligus.
+ * Jalankan fungsi ini satu kali di Apps Script untuk merakit seluruh:
+ * - Tab Database Google Sheets (11 tab terstruktur + 1 tab sistem JSON)
+ * - Folder Google Drive (Root + 01_Rapor_PDF, 02_Arsip_ZIP_Penilaian, 03_Asset_Sekolah, 04_Backup_Database)
  */
 function setupDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  initHeaderIfEmpty_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
-  initHeaderIfEmpty_(ss, ERAPOR_CONFIG.SETTINGS_SHEET_NAME, [
-    'KATEGORI',
-    'KUNCI_PENGATURAN',
-    'NILAI',
+  initHeaderIfEmpty_(ss, ERAPOR_CONFIG.SETTINGS_SHEET_NAME, ['KATEGORI', 'KUNCI_PENGATURAN', 'NILAI']);
+  initHeaderIfEmpty_(ss, 'AKUN_PENGGUNA', [
+    'ID',
+    'ROLE',
+    'USERNAME',
+    'EMAIL',
+    'NAMA',
+    'JABATAN',
+    'KELAS_DITUGASKAN',
+    'MAPEL_DITUGASKAN',
   ]);
   initHeaderIfEmpty_(ss, 'DATA_SISWA', [
     'NO',
@@ -100,6 +107,14 @@ function setupDatabase() {
     'EMAIL',
     'KETERANGAN',
   ]);
+  initHeaderIfEmpty_(ss, 'CAPAIAN_BAB_TP', [
+    'ROMBEL',
+    'KODE_MAPEL',
+    'MAPEL',
+    'NAMA_BAB',
+    'CAPAIAN_BAB',
+    'DAFTAR_TP',
+  ]);
   initHeaderIfEmpty_(ss, 'REKAP_NILAI', ['ROMBEL', 'NO', 'NIS', 'NAMA SISWA']);
   initHeaderIfEmpty_(ss, 'REKAP_ABSENSI', [
     'ROMBEL',
@@ -108,6 +123,13 @@ function setupDatabase() {
     'SAKIT (S)',
     'IZIN (I)',
     'ALPHA (A)',
+  ]);
+  initHeaderIfEmpty_(ss, 'REKAP_EKSKUL_PROFIL', [
+    'ROMBEL',
+    'NO',
+    'NAMA SISWA',
+    'EKSTRAKURIKULER',
+    'PROFIL_LULUSAN',
   ]);
   initHeaderIfEmpty_(ss, 'REKAP_ANABUT', [
     'KEY SESI',
@@ -118,6 +140,17 @@ function setupDatabase() {
     'TP TERPETA',
     'SKALA MIN-MAX',
   ]);
+  initHeaderIfEmpty_(ss, 'ARSIP_VERIFIKASI_RAPOR', [
+    'SISWA_ID',
+    'NAMA_SISWA',
+    'ROMBEL',
+    'PERIODE',
+    'ACC_WALI',
+    'TGL_ACC_WALI',
+    'ACC_KEPSEK',
+    'TGL_ACC_KEPSEK',
+    'TOKEN_VERIFIKASI',
+  ]);
   initHeaderIfEmpty_(ss, ERAPOR_CONFIG.LOG_SHEET_NAME, [
     'WAKTU_SYNC',
     'AKSI',
@@ -126,7 +159,26 @@ function setupDatabase() {
     'STATUS',
   ]);
 
-  let driveInfo = { rootUrl: '', raporUrl: '', zipUrl: '', assetUrl: '' };
+  const dbSheet = initHeaderIfEmpty_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
+  try {
+    if (ss.getSheets().length > 1 && !dbSheet.isSheetHidden()) {
+      dbSheet.hideSheet();
+    }
+  } catch (e) {
+    // Biarkan tetap terlihat jika tidak bisa disembunyikan
+  }
+
+  // Hapus sheet bawaan kosong "Sheet1" jika sudah ada tab lain
+  try {
+    const defaultSheet = ss.getSheetByName('Sheet1');
+    if (defaultSheet && defaultSheet.getLastRow() === 0 && ss.getSheets().length > 1) {
+      ss.deleteSheet(defaultSheet);
+    }
+  } catch (e) {
+    // Abaikan
+  }
+
+  let driveInfo = { rootUrl: '', raporUrl: '', zipUrl: '', assetUrl: '', backupUrl: '' };
   try {
     const tree = ensureDriveTree_();
     driveInfo = {
@@ -134,12 +186,13 @@ function setupDatabase() {
       raporUrl: tree.raporPdf.getUrl(),
       zipUrl: tree.arsipZip.getUrl(),
       assetUrl: tree.assetSekolah.getUrl(),
+      backupUrl: tree.backupDb.getUrl(),
     };
   } catch (e) {
-    // Tetap lanjut jika scope Drive belum diotorisasi
+    // Abaikan jika izin Drive belum disetujui
   }
 
-  appendSyncLog_(ss, 'setupDatabase', 0, 0, 'Database & Folder Drive Siap');
+  appendSyncLog_(ss, 'setupDatabase', 0, 0, 'Database Sheets & Folder Drive Siap');
 
   return {
     ok: true,
@@ -147,14 +200,18 @@ function setupDatabase() {
     spreadsheetId: ss.getId(),
     spreadsheetName: ss.getName(),
     sheetsReady: [
-      ERAPOR_CONFIG.DB_SHEET_NAME,
       ERAPOR_CONFIG.SETTINGS_SHEET_NAME,
+      'AKUN_PENGGUNA',
       'DATA_SISWA',
       'GURU_DAN_KELAS',
+      'CAPAIAN_BAB_TP',
       'REKAP_NILAI',
       'REKAP_ABSENSI',
+      'REKAP_EKSKUL_PROFIL',
       'REKAP_ANABUT',
+      'ARSIP_VERIFIKASI_RAPOR',
       ERAPOR_CONFIG.LOG_SHEET_NAME,
+      ERAPOR_CONFIG.DB_SHEET_NAME,
     ],
     driveFolderUrl: driveInfo.rootUrl,
     driveFolders: driveInfo,

@@ -109,7 +109,6 @@ function AppShell() {
       case 'pengaturan':
       case 'pengaturan_tampilan':
       case 'pengaturan_penilaian':
-      case 'pengaturan_cloud':
         return (
           <SettingsPage
             key="pengaturan"
@@ -141,7 +140,6 @@ function AppShell() {
         <Topbar
           activeTab={activeTab}
           onOpenMobile={() => setMobileOpen(true)}
-          onOpenCloudSettings={() => setActiveTab('pengaturan_cloud')}
           onOpenRoleModal={() => setRoleModalOpen(true)}
           sidebarCollapsed={sidebarCollapsed}
           onToggleSidebar={() => setSidebarCollapsed((c) => !c)}
@@ -159,12 +157,32 @@ function AppShell() {
 }
 
 function MainRouter() {
-  const { data, isAuthenticated, isSuperadminBase, routePath, toasts, dismissToast } = useRapor();
+  const { data, isAuthenticated, isSuperadminBase, isCloudBooting, routePath, toasts, dismissToast } = useRapor();
   const lowerPath = routePath.toLowerCase();
 
   useEffect(() => {
     applyThemeCssVars(data?.school?.themeColors);
   }, [data?.school?.themeColors]);
+
+  if (isCloudBooting) {
+    return (
+      <div
+        style={{ backgroundColor: 'var(--theme-canvas, #EFF4EE)' }}
+        className="min-h-screen flex items-center justify-center p-6"
+      >
+        <div className="bg-white border border-[#DCE5D9] rounded-2xl px-6 py-5 shadow-card text-center space-y-2 max-w-sm">
+          <div
+            style={{ backgroundColor: 'var(--theme-sidebar, #14261C)' }}
+            className="w-10 h-10 rounded-xl mx-auto flex items-center justify-center text-white font-extrabold text-sm animate-pulse"
+          >
+            MI
+          </div>
+          <p className="text-sm font-extrabold text-[#111C18]">Memuat Database E-Rapor...</p>
+          <p className="text-xs text-slate-500">Menghubungkan data sekolah dari Google Sheets.</p>
+        </div>
+      </div>
+    );
+  }
 
   // Public QR/Barcode verification route (must be reachable when scanning QR without login)
   if (lowerPath.startsWith('/verify')) {

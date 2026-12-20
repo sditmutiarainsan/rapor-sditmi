@@ -1,12 +1,13 @@
 /**
- * Code.gs — Router Web App Utama E-Rapor SDIT Mutiara Insan
- * File terstruktur dalam folder apps-script/:
- *   1. 01_Config.gs       -> Konstanta, Auth API Secret, & Sanitasi
- *   2. 02_Setup.gs        -> Setup Otomatis 8 Sheet & Folder Google Drive
- *   3. 03_SheetsSync.gs   -> Penyimpanan JSON DB & 6 Sheet Terformat (Pengaturan, Siswa, Guru, Nilai, Absensi, Anabut)
- *   4. 04_DriveService.gs -> Upload Rapor PDF, Arsip ZIP & Aset Logo/Foto ke Drive
- *   5. 05_MailService.gs  -> Kirim OTP Reset Password via Email
- *   6. Code.gs            -> Entry Point doGet & doPost
+ * Code.gs — Router Utama Web App Database E-Rapor SDIT Mutiara Insan
+ *
+ * Susunan 6 File di Google Apps Script Editor:
+ *   1. Code.gs            -> Entry Point doGet & doPost
+ *   2. 01_Config.gs       -> Konstanta, Auth API Secret & Sanitasi
+ *   3. 02_Setup.gs        -> Perakitan Otomatis 11 Tab Sheets & 4 Folder Drive (setupDatabase)
+ *   4. 03_SheetsSync.gs   -> Penyimpanan JSON DB & Sinkronisasi Tab Terbaca
+ *   5. 04_DriveService.gs -> Upload PDF Rapor, Arsip ZIP, Aset & Snapshot Backup Drive
+ *   6. 05_MailService.gs  -> Kirim & Verifikasi Kode Reset Password via Email
  */
 
 function doGet(e) {
@@ -46,7 +47,11 @@ function doGet(e) {
 
     if (action === 'getAllData') {
       const parsed = readFullJsonDb_(ss);
-      return jsonResponse({ ok: true, data: parsed });
+      return jsonResponse({
+        ok: true,
+        data: parsed,
+        timestamp: new Date().toISOString(),
+      });
     }
 
     return jsonResponse({ ok: false, error: 'Action GET tidak dikenali: ' + action });
@@ -93,7 +98,7 @@ function doPost(e) {
 
       return jsonResponse({
         ok: true,
-        message: 'Seluruh pengaturan & data rapor tersimpan ke Google Sheets.',
+        message: 'Seluruh pengaturan & data rapor tersimpan ke Google Sheets & Drive.',
         timestamp: new Date().toISOString(),
       });
     }

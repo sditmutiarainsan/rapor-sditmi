@@ -538,8 +538,7 @@ export function ReportCardPage({ onNavigate, readOnlyParent = false }) {
 
   const handleSaveToDrive = async () => {
     if (!gasUrl) {
-      addToast('Hubungkan URL Google Apps Script di menu Pengaturan & Cloud terlebih dahulu.', 'error');
-      onNavigate?.('pengaturan');
+      addToast('Backend Google Drive belum aktif. Atur VITE_GAS_URL di Cloudflare atau src/config/cloudConfig.js.', 'error');
       return;
     }
     const htmlContent = printRef.current?.innerHTML || '';

@@ -1,20 +1,22 @@
 /**
- * 01_Config.gs — Konfigurasi Global, Autentikasi Secret & Sanitasi Data
+ * 01_Config.gs — Konfigurasi Database Google Sheets & Google Drive
  * Proyek: E-Rapor SDIT Mutiara Insan
  */
 
 const ERAPOR_CONFIG = {
-  SCHEMA_VERSION: '2.0',
+  SCHEMA_VERSION: '3.0',
   DB_SHEET_NAME: '_ERAPOR_JSON_DB',
   SETTINGS_SHEET_NAME: 'PENGATURAN_SEKOLAH',
   LOG_SHEET_NAME: 'LOG_SYNC',
   DRIVE_ROOT_FOLDER: 'E-Rapor SDIT Mutiara Insan',
+  DRIVE_BACKUP_FILE: 'erapor_database_latest.json',
   DRIVE_SUBFOLDERS: {
     RAPOR_PDF: '01_Rapor_PDF',
     ARSIP_ZIP: '02_Arsip_ZIP_Penilaian',
     ASSET_SEKOLAH: '03_Asset_Sekolah',
+    BACKUP_DB: '04_Backup_Database',
   },
-  LOCK_TIMEOUT_MS: 15000,
+  LOCK_TIMEOUT_MS: 20000,
 };
 
 function jsonResponse(obj) {

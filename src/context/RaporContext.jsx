@@ -17,16 +17,13 @@ import {
 import {
   pullDataFromSheets,
   pushDataToSheets,
-  testGasConnection,
-  triggerGasSetupDatabase,
   archiveRaporPdfToDrive,
   requestPasswordResetEmail,
   verifyPasswordResetCode,
 } from '../services/gasApi';
+import { GAS_WEBAPP_URL, GAS_API_SECRET, HAS_CLOUD_BACKEND } from '../config/cloudConfig';
 
 const STORAGE_KEY = 'sdit_mi_rapor_live_v1';
-const GAS_URL_KEY = 'sdit_mi_gas_webapp_url_v1';
-const GAS_SECRET_KEY = 'sdit_mi_gas_secret_v1';
 const AUTO_SAVE_KEY = 'sdit_mi_autosave_enabled_v1';
 const SESSION_KEY = 'sdit_mi_auth_session_v1';
 const ADMIN_PASS_KEY = 'sdit_mi_admin_passcode_v1';
@@ -130,14 +127,13 @@ function loadInitialData() {
 
 export function RaporProvider({ children }) {
   const [data, setData] = useState(loadInitialData);
-  const [gasUrl, setGasUrl] = useState(
-    () => localStorage.getItem(GAS_URL_KEY) || import.meta.env.VITE_GAS_URL || ''
+  const gasUrl = GAS_WEBAPP_URL;
+  const gasSecret = GAS_API_SECRET;
+  const [adminPasscode, setAdminPasscodeState] = useState(
+    () => loadInitialData()?.school?.adminPasscode || localStorage.getItem(ADMIN_PASS_KEY) || 'admin123'
   );
-  const [gasSecret, setGasSecret] = useState(
-    () => localStorage.getItem(GAS_SECRET_KEY) || import.meta.env.VITE_GAS_SECRET || ''
-  );
-  const [adminPasscode, setAdminPasscode] = useState(
-    () => localStorage.getItem(ADMIN_PASS_KEY) || 'admin123'
+  const [isCloudBooting, setIsCloudBooting] = useState(() =>
+    Boolean(HAS_CLOUD_BACKEND && !localStorage.getItem(STORAGE_KEY))
   );
 
   // Route path & search ('/' or '/admin' or '/verify?...')
@@ -234,16 +230,17 @@ export function RaporProvider({ children }) {
   }, [autoSaveEnabled]);
 
   useEffect(() => {
-    localStorage.setItem(GAS_URL_KEY, gasUrl);
-  }, [gasUrl]);
-
-  useEffect(() => {
-    localStorage.setItem(GAS_SECRET_KEY, gasSecret);
-  }, [gasSecret]);
-
-  useEffect(() => {
     localStorage.setItem(ADMIN_PASS_KEY, adminPasscode);
   }, [adminPasscode]);
+
+  const setAdminPasscode = useCallback((nextPass) => {
+    const clean = String(nextPass || '');
+    setAdminPasscodeState(clean);
+    setData((prev) => ({
+      ...prev,
+      school: { ...prev.school, adminPasscode: clean },
+    }));
+  }, []);
 
   useEffect(() => {
     try {
@@ -2396,49 +2393,48 @@ export function RaporProvider({ children }) {
     [addToast]
   );
 
-  const testCloudConnection = useCallback(
-    async (customUrl) => {
-      const target = customUrl ?? gasUrl;
+  const syncPullFromCloud = useCallback(
+    async ({ silent = false } = {}) => {
+      if (!gasUrl) return null;
       setSyncStatus('syncing');
       try {
-        const res = await testGasConnection(target, gasSecret);
+        const cloudData = await pullDataFromSheets(gasUrl, gasSecret);
+        if (cloudData && Array.isArray(cloudData.students)) {
+          skipDirtyRef.current = true;
+          setData(cloudData);
+          if (cloudData.school?.adminPasscode) {
+            setAdminPasscodeState(cloudData.school.adminPasscode);
+          }
+          setActiveClassId((prev) => {
+            const hasPrev = (cloudData.classes || []).some((c) => c.id === prev);
+            return hasPrev ? prev : cloudData.classes?.[0]?.id || 'Kelas 1A';
+          });
+          setSelectedStudentId((prev) => {
+            const hasPrev = (cloudData.students || []).some((s) => s.id === prev);
+            return hasPrev ? prev : cloudData.students?.[0]?.id || '';
+          });
+          setHasUnsavedChanges(false);
+          setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
+          setSyncStatus('synced');
+          if (!silent) addToast('Data terbaru berhasil ditarik dari Google Sheets.', 'success');
+          return cloudData;
+        }
         setSyncStatus('synced');
-        addToast(`Terhubung ke Google Sheets: ${res.spreadsheetName || 'OK'}`, 'success');
-        return res;
+        return null;
       } catch (err) {
         setSyncStatus('error');
-        addToast(err.message, 'error');
-        throw err;
+        if (!silent) addToast(err.message, 'error');
+        return null;
       }
     },
     [gasUrl, gasSecret, addToast]
   );
 
-  const syncPullFromCloud = useCallback(async () => {
-    setSyncStatus('syncing');
-    try {
-      const cloudData = await pullDataFromSheets(gasUrl, gasSecret);
-      if (cloudData && Array.isArray(cloudData.students)) {
-        skipDirtyRef.current = true;
-        setData(cloudData);
-        setHasUnsavedChanges(false);
-        setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
-        setSyncStatus('synced');
-        addToast('Data berhasil ditarik dari Google Sheets.', 'success');
-      } else {
-        throw new Error('Spreadsheet belum berisi data JSON E-Rapor.');
-      }
-    } catch (err) {
-      setSyncStatus('error');
-      addToast(err.message, 'error');
-    }
-  }, [gasUrl, gasSecret, addToast]);
-
   const syncPushToCloud = useCallback(
     async (options) => {
       const isSilent = Boolean(options && options.silent === true);
       if (!gasUrl) {
-        if (!isSilent) addToast('URL Web App Apps Script belum dihubungkan di Pengaturan Cloud.', 'error');
+        if (!isSilent) addToast('VITE_GAS_URL belum dikonfigurasi di Cloudflare atau src/config/cloudConfig.js.', 'error');
         return null;
       }
       if (isPushingRef.current) return null;
@@ -2464,51 +2460,56 @@ export function RaporProvider({ children }) {
     [gasUrl, gasSecret, data, addToast]
   );
 
-  const setupCloudDatabase = useCallback(async () => {
+  // Tarik database otomatis saat aplikasi dibuka di browser manapun jika VITE_GAS_URL aktif
+  useEffect(() => {
     if (!gasUrl) {
-      addToast('Isi URL Web App Google Apps Script terlebih dahulu.', 'error');
-      return null;
+      setIsCloudBooting(false);
+      return;
     }
-    if (isPushingRef.current) return null;
-    isPushingRef.current = true;
-    setSyncStatus('syncing');
-    try {
-      const setupRes = await triggerGasSetupDatabase(gasUrl, gasSecret);
-      await pushDataToSheets(gasUrl, data, gasSecret, { isAutoSave: false });
-      setLastSyncedAt(new Date().toLocaleTimeString('id-ID'));
-      setSyncStatus('synced');
-      setHasUnsavedChanges(false);
-      addToast(
-        'Database Sheets (8 tab), folder Google Drive, dan seluruh pengaturan sekolah berhasil dibuat & disinkronkan!',
-        'success'
-      );
-      return setupRes;
-    } catch (err) {
-      setSyncStatus('error');
-      addToast(err.message, 'error');
-      throw err;
-    } finally {
-      isPushingRef.current = false;
-    }
-  }, [gasUrl, gasSecret, data, addToast]);
+    let cancelled = false;
+    syncPullFromCloud({ silent: true }).finally(() => {
+      if (!cancelled) setIsCloudBooting(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [gasUrl, syncPullFromCloud]);
 
-  // Simpan referensi state terbaru agar timer interval 30 detik tidak ter-reset saat user mengetik
+  // Simpan referensi state terbaru agar timer interval 30 detik & auto-flush saat tutup tab bekerja akurat
   autoSaveTimerRef.current = {
     gasUrl,
+    gasSecret,
+    data,
     autoSaveEnabled,
     hasUnsavedChanges,
     syncPushToCloud,
   };
 
   useEffect(() => {
+    if (!gasUrl) return undefined;
     const timer = setInterval(() => {
       const cur = autoSaveTimerRef.current;
       if (cur.gasUrl && cur.autoSaveEnabled && cur.hasUnsavedChanges && !isPushingRef.current) {
         cur.syncPushToCloud({ silent: true });
       }
     }, 30000);
-    return () => clearInterval(timer);
-  }, []);
+
+    const onVisibilityHide = () => {
+      if (document.visibilityState !== 'hidden') return;
+      const cur = autoSaveTimerRef.current;
+      if (cur.gasUrl && cur.autoSaveEnabled && cur.hasUnsavedChanges && !isPushingRef.current) {
+        pushDataToSheets(cur.gasUrl, cur.data, cur.gasSecret, {
+          isAutoSave: true,
+          keepalive: true,
+        }).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityHide);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibilityHide);
+    };
+  }, [gasUrl]);
 
   const saveRaporToDrive = useCallback(
     async ({ fileName, htmlContent, studentName, nis, periode }) => {
@@ -2542,9 +2543,9 @@ export function RaporProvider({ children }) {
   const value = {
     data,
     gasUrl,
-    setGasUrl,
     gasSecret,
-    setGasSecret,
+    hasCloudBackend: HAS_CLOUD_BACKEND,
+    isCloudBooting,
     baseUser,
     activeUser,
     isAuthenticated,
@@ -2649,8 +2650,6 @@ export function RaporProvider({ children }) {
     approveAllClassKepsek,
     resetToSeedData,
     importFullData,
-    testCloudConnection,
-    setupCloudDatabase,
     syncPullFromCloud,
     syncPushToCloud,
     saveRaporToDrive,

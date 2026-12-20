@@ -24,6 +24,9 @@ jobs:
         run: npm ci
 
       - name: Build Production Bundle
+        env:
+          VITE_GAS_URL: ${{ vars.VITE_GAS_URL || secrets.VITE_GAS_URL }}
+          VITE_GAS_SECRET: ${{ secrets.VITE_GAS_SECRET }}
         run: npm run build
 
       - name: Deploy to Cloudflare Workers Static Assets

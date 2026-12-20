@@ -46,16 +46,13 @@ export function RoleWorkflowStepper({
     if (role !== 'superadmin') return [];
     const warns = [];
     if (adminPasscode === 'admin123') {
-      warns.push({ label: 'Passcode admin masih default (admin123)', target: 'pengaturan_cloud' });
+      warns.push({ label: 'Passcode admin masih default (admin123)', target: 'pengaturan_penilaian' });
     }
     if (!locks.requireLoginPin) {
       warns.push({ label: 'Mode PIN Login Live belum diaktifkan', target: 'pengaturan_penilaian' });
     }
-    if (!gasUrl) {
-      warns.push({ label: 'URL Google Apps Script Cloud belum dihubungkan', target: 'pengaturan_cloud' });
-    }
     return warns;
-  }, [role, adminPasscode, locks.requireLoginPin, gasUrl]);
+  }, [role, adminPasscode, locks.requireLoginPin]);
 
   const config = useMemo(() => {
     if (role === 'superadmin') {
@@ -100,11 +97,11 @@ export function RoleWorkflowStepper({
           },
           {
             id: 'cloud',
-            title: 'Sinkron Cloud & Arsip',
-            desc: gasUrl ? 'Google Sheets terhubung' : 'Simpan URL Apps Script',
-            done: Boolean(gasUrl),
-            actionLabel: 'Cloud GAS',
-            onAction: () => onNavigate?.('pengaturan_cloud'),
+            title: 'Passcode & Backup Data',
+            desc: gasUrl ? 'Database Sheets aktif (VITE_GAS_URL)' : 'Kelola passcode & backup JSON',
+            done: Boolean(gasUrl || adminPasscode !== 'admin123'),
+            actionLabel: 'Keamanan',
+            onAction: () => onNavigate?.('pengaturan_penilaian'),
           },
         ],
       };

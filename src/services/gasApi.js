@@ -47,11 +47,17 @@ export async function triggerGasSetupDatabase(webAppUrl, apiSecret = '') {
   return json;
 }
 
-export async function pushDataToSheets(webAppUrl, appData, apiSecret = '', { isAutoSave = false } = {}) {
-  if (!webAppUrl) throw new Error('URL Web App Google Apps Script belum diisi.');
+export async function pushDataToSheets(
+  webAppUrl,
+  appData,
+  apiSecret = '',
+  { isAutoSave = false, keepalive = false } = {}
+) {
+  if (!webAppUrl) throw new Error('URL Web App Google Apps Script (VITE_GAS_URL) belum dikonfigurasi.');
   const res = await fetch(webAppUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    keepalive: Boolean(keepalive),
     body: JSON.stringify({
       action: 'saveAllData',
       secret: apiSecret || undefined,

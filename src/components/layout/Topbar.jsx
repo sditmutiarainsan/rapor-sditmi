@@ -1,10 +1,8 @@
 import React from 'react';
 import {
   Menu,
-  Cloud,
   CloudOff,
   RefreshCw,
-  UploadCloud,
   Save,
   CheckCircle2,
   ShieldAlert,
@@ -19,7 +17,6 @@ import { ALL_NAV_ITEMS } from './Sidebar';
 export function Topbar({
   activeTab,
   onOpenMobile,
-  onOpenCloudSettings,
   onOpenRoleModal,
   sidebarCollapsed = false,
   onToggleSidebar,
@@ -35,6 +32,7 @@ export function Topbar({
     effectiveAcademic,
     gasUrl,
     syncStatus,
+    syncPullFromCloud,
     syncPushToCloud,
     autoSaveEnabled,
     hasUnsavedChanges,
@@ -183,6 +181,15 @@ export function Topbar({
                   </span>
                   <button
                     type="button"
+                    onClick={() => syncPullFromCloud()}
+                    disabled={syncStatus === 'syncing'}
+                    title="Muat Ulang Data Terbaru dari Google Sheets"
+                    className="inline-flex items-center justify-center p-1.5 rounded-xl text-xs font-bold bg-[#F4F7F3] text-slate-700 border border-[#DCE5D9] hover:bg-[#EAEFE8] transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncStatus === 'syncing' ? 'animate-spin' : ''}`} />
+                  </button>
+                  <button
+                    type="button"
                     onClick={syncPushToCloud}
                     disabled={syncStatus === 'syncing'}
                     title="Simpan Manual ke Google Sheets Sekarang"
@@ -204,19 +211,13 @@ export function Topbar({
                 </div>
               ) : (
                 activeUser?.role === 'superadmin' && (
-                  <button
-                    type="button"
-                    onClick={onOpenCloudSettings}
-                    title="Hubungkan Google Sheets"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#F4F7F3] text-slate-600 border border-[#DCE5D9] hover:bg-[#EAEFE8]"
+                  <span
+                    title="Database Google Sheets belum terhubung (VITE_GAS_URL di Cloudflare atau src/config/cloudConfig.js belum diisi)."
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold bg-[#F4F7F3] text-slate-500 border border-[#DCE5D9]"
                   >
-                    {syncStatus === 'synced' ? (
-                      <Cloud className="w-3.5 h-3.5 text-primary-600" />
-                    ) : (
-                      <CloudOff className="w-3.5 h-3.5 text-slate-400" />
-                    )}
-                    <span className="hidden md:inline">Lokal</span>
-                  </button>
+                    <CloudOff className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="hidden md:inline">Mode Lokal</span>
+                  </span>
                 )
               ))}
 

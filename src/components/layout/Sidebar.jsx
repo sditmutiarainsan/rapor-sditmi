@@ -28,7 +28,6 @@ import {
   CalendarDays,
   Palette,
   Lock,
-  Cloud,
 } from 'lucide-react';
 import { useRapor } from '../../context/RaporContext';
 
@@ -88,8 +87,7 @@ export const NAV_GROUPS = [
         roles: ['superadmin'],
         items: [
           { id: 'pengaturan_tampilan', label: 'Identitas, Tema & Landing', icon: Palette, roles: ['superadmin'] },
-          { id: 'pengaturan_penilaian', label: 'Penilaian & Kunci Akses', icon: Lock, roles: ['superadmin'] },
-          { id: 'pengaturan_cloud', label: 'Cloud GAS & Backup', icon: Cloud, roles: ['superadmin'] },
+          { id: 'pengaturan_penilaian', label: 'Penilaian, Kunci & Passcode', icon: Lock, roles: ['superadmin'] },
         ],
       },
     ],
