@@ -85,7 +85,7 @@ export function AnabutPage({ standalone = false, onNavigate }) {
   }, [activeUser, data.classes]);
 
   const [selectedClassId, setSelectedClassId] = useState(
-    activeClassId || allowedClasses[0]?.id || 'Kelas 1A'
+    activeClassId || allowedClasses[0]?.id || ''
   );
   const rawSubjects = currentPeriodStore?.classConfigs?.[selectedClassId]?.subjects || [];
   const subjects = rawSubjects.map((s) => resolveEffectiveSubjectConfig(s, data.masterSubjects));
@@ -93,7 +93,7 @@ export function AnabutPage({ standalone = false, onNavigate }) {
   const [selectedSubjectKode, setSelectedSubjectKode] = useState(
     activeUser?.role === 'guru_mapel' && activeUser.subjectKode
       ? activeUser.subjectKode
-      : subjects[0]?.kode || 'PAI'
+      : subjects[0]?.kode || ''
   );
   const [kind, setKind] = useState('UH'); // 'UH' | 'STS' | 'SAS'
   const [targetTpField, setTargetTpField] = useState('tp_sum'); // 'tp_sum' | 'tp_fmt'

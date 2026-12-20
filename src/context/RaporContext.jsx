@@ -23,7 +23,7 @@ import {
 } from '../services/gasApi';
 import { GAS_WEBAPP_URL, GAS_API_SECRET, HAS_CLOUD_BACKEND } from '../config/cloudConfig';
 
-const STORAGE_KEY = 'sdit_mi_rapor_live_v1';
+const STORAGE_KEY = 'sdit_mi_rapor_live_v2';
 const AUTO_SAVE_KEY = 'sdit_mi_autosave_enabled_v1';
 const SESSION_KEY = 'sdit_mi_auth_session_v1';
 const ADMIN_PASS_KEY = 'sdit_mi_admin_passcode_v1';
@@ -1139,6 +1139,136 @@ export function RaporProvider({ children }) {
       });
       setActiveClassId((cur) => cur || importedStudents[0]?.classId || '');
       addToast(`${importedStudents.length} data siswa Dapodik berhasil diimpor per kelas! Kelas otomatis terbuat.`, 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const addClass = useCallback(
+    ({ nama, tingkat, fase }) => {
+      const cleanName = String(nama || '').trim();
+      if (!cleanName) return false;
+      let added = false;
+      setData((prev) => {
+        if (prev.classes.some((c) => c.id.toLowerCase() === cleanName.toLowerCase())) {
+          return prev;
+        }
+        added = true;
+        const baseObj = buildClassObject(cleanName);
+        const clsObj = {
+          ...baseObj,
+          tingkat: Number(tingkat) || baseObj.tingkat,
+          fase: ['A', 'B', 'C'].includes(String(fase || '').toUpperCase())
+            ? String(fase).toUpperCase()
+            : baseObj.fase,
+        };
+        const nextClasses = [...prev.classes, clsObj].sort((a, b) => a.id.localeCompare(b.id));
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...store.classConfigs };
+        if (!nextConfigs[clsObj.id]) {
+          nextConfigs[clsObj.id] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
+        }
+        return {
+          ...prev,
+          classes: nextClasses,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: nextConfigs,
+            },
+          },
+        };
+      });
+      if (!added) {
+        addToast(`Kelas "${cleanName}" sudah terdaftar.`, 'error');
+        return false;
+      }
+      setActiveClassId((cur) => cur || cleanName);
+      addToast(`Kelas "${cleanName}" berhasil dibuat.`, 'success');
+      return true;
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const bulkImportClasses = useCallback(
+    (classRows = [], replaceExisting = false) => {
+      if (!classRows.length) {
+        addToast('Tidak ada baris kelas valid pada file Excel.', 'error');
+        return;
+      }
+      setData((prev) => {
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = replaceExisting ? {} : { ...(store.classConfigs || {}) };
+        let nextClasses = replaceExisting ? [] : [...(prev.classes || [])];
+
+        classRows.forEach((r) => {
+          const cid = String(r.id || r.nama || '').trim();
+          if (!cid) return;
+          const idx = nextClasses.findIndex((c) => c.id.toLowerCase() === cid.toLowerCase());
+          const base = buildClassObject(cid);
+          const merged = {
+            ...base,
+            ...(idx >= 0 ? nextClasses[idx] : {}),
+            tingkat: Number(r.tingkat) || base.tingkat,
+            fase: ['A', 'B', 'C'].includes(String(r.fase || '').toUpperCase())
+              ? String(r.fase).toUpperCase()
+              : base.fase,
+          };
+          if (idx >= 0) nextClasses[idx] = merged;
+          else nextClasses.push(merged);
+          if (!nextConfigs[merged.id]) {
+            nextConfigs[merged.id] = { subjects: createEmptyClassSubjects(prev.masterSubjects) };
+          }
+        });
+
+        nextClasses.sort((a, b) => a.id.localeCompare(b.id));
+        return {
+          ...prev,
+          classes: nextClasses,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: nextConfigs,
+            },
+          },
+        };
+      });
+      setActiveClassId((cur) => cur || classRows[0]?.id || '');
+      addToast(`${classRows.length} kelas/rombel berhasil diimpor.`, 'success');
+    },
+    [activePeriodKey, addToast]
+  );
+
+  const deleteClass = useCallback(
+    (classId) => {
+      setData((prev) => {
+        const studentCount = prev.students.filter((s) => s.classId === classId).length;
+        if (studentCount > 0) {
+          addToast(
+            `Kelas ${classId} masih memiliki ${studentCount} siswa. Pindahkan/hapus siswa terlebih dahulu.`,
+            'error'
+          );
+          return prev;
+        }
+        const nextClasses = prev.classes.filter((c) => c.id !== classId);
+        const store = ensurePeriodStore(prev, activePeriodKey);
+        const nextConfigs = { ...(store.classConfigs || {}) };
+        delete nextConfigs[classId];
+        addToast(`Kelas ${classId} dihapus.`, 'info');
+        return {
+          ...prev,
+          classes: nextClasses,
+          periodData: {
+            ...prev.periodData,
+            [activePeriodKey]: {
+              ...store,
+              classConfigs: nextConfigs,
+            },
+          },
+        };
+      });
+      setActiveClassId((cur) => (cur === classId ? '' : cur));
     },
     [activePeriodKey, addToast]
   );
@@ -2680,7 +2810,7 @@ export function RaporProvider({ children }) {
           }
           setActiveClassId((prev) => {
             const hasPrev = (cloudData.classes || []).some((c) => c.id === prev);
-            return hasPrev ? prev : cloudData.classes?.[0]?.id || 'Kelas 1A';
+            return hasPrev ? prev : cloudData.classes?.[0]?.id || '';
           });
           setSelectedStudentId((prev) => {
             const hasPrev = (cloudData.students || []).some((s) => s.id === prev);
@@ -2879,6 +3009,9 @@ export function RaporProvider({ children }) {
     bulkImportAccounts,
     assignWaliKelas,
     assignGuruMapel,
+    addClass,
+    bulkImportClasses,
+    deleteClass,
     importDapodikStudents,
     addStudent,
     updateStudent,

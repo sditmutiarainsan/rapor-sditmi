@@ -96,7 +96,7 @@ export function StudentsPage({ onNavigate }) {
 
   const openAdd = () => {
     setEditingId(null);
-    setForm({ ...EMPTY_FORM, classId: activeClassId || 'Kelas 1A' });
+    setForm({ ...EMPTY_FORM, classId: activeClassId || data.classes[0]?.id || '' });
     setModalOpen(true);
   };
 
@@ -104,7 +104,7 @@ export function StudentsPage({ onNavigate }) {
     setEditingId(student.id);
     setForm({
       nama: student.nama || '',
-      classId: student.classId || activeClassId || 'Kelas 1A',
+      classId: student.classId || activeClassId || data.classes[0]?.id || '',
       nisn: student.nisn || '',
       nis: student.nis || '',
       jk: student.jk || '',
@@ -121,7 +121,11 @@ export function StudentsPage({ onNavigate }) {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.nama.trim()) return;
-    const cleanClassId = (form.classId || activeClassId || 'Kelas 1A').trim();
+    const cleanClassId = (form.classId || activeClassId || data.classes[0]?.id || '').trim();
+    if (!cleanClassId) {
+      addToast('Isi nama Kelas / Rombel terlebih dahulu.', 'error');
+      return;
+    }
     if (editingId) {
       updateStudent(editingId, {
         nama: form.nama,

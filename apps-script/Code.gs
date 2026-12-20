@@ -75,7 +75,7 @@ function doPost(e) {
       return jsonResponse(setupDatabase());
     }
 
-    if (action === 'saveAllData') {
+    if (action === 'saveAllData' || action === 'updateDatabase') {
       const payload = body.payload;
       if (!payload || !Array.isArray(payload.students) || !payload.periodData) {
         return jsonResponse({ ok: false, error: 'Payload data E-Rapor tidak valid.' });
@@ -87,10 +87,10 @@ function doPost(e) {
         syncReadableSheets(ss, payload);
         appendSyncLog_(
           ss,
-          body.isAutoSave ? 'autoSave30s' : 'manualSave',
+          body.isAutoSave ? 'autoSave30s' : 'overwriteUpdate',
           (payload.students || []).length,
           (payload.users || []).length,
-          'Sukses'
+          'Diperbarui (Menimpa Database & Backup Drive)'
         );
       } finally {
         lock.releaseLock();
@@ -98,7 +98,7 @@ function doPost(e) {
 
       return jsonResponse({
         ok: true,
-        message: 'Seluruh pengaturan & data rapor tersimpan ke Google Sheets & Drive.',
+        message: 'Database Google Sheets & Drive berhasil diperbarui (ditimpa di file yang sama).',
         timestamp: new Date().toISOString(),
       });
     }

@@ -264,7 +264,7 @@ export function MonitoringPage({ onNavigate }) {
           <div className="mt-3 flex items-center gap-2 text-xs text-slate-500">
             <AlertCircle className="w-4 h-4 text-cobalt-600 shrink-0" />
             <span>
-              Kelas 1A sudah terisi dari data rapor awal Excel; kelas lain siap diisi oleh masing-masing Wali Kelas & Guru Mapel.
+              Progres dihitung otomatis dari daftar kelas, bobot, BAB/TP, nilai, absensi, dan pengesahan yang diisi Wali Kelas & Guru Mapel.
             </span>
           </div>
         </CardContent>

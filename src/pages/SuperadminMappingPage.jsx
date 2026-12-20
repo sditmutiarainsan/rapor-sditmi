@@ -27,6 +27,10 @@ import { PromotionArchivePanel } from '../components/rapor/PromotionArchivePanel
 import { parseDapodikExcelFile } from '../utils/dapodikImporter';
 import { exportSiswaTemplateXlsx } from '../utils/raporTemplatesHelper';
 import {
+  exportClassTemplateXlsx,
+  importClassesFromXlsx,
+} from '../utils/classExcelHelper';
+import {
   exportClassSubjectTemplateXlsx,
   importClassSubjectsFromXlsx,
 } from '../utils/subjectExcelHelper';
@@ -41,8 +45,10 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
     currentPeriodStore,
     updateSchool,
     updateAcademicPeriod,
+    addClass,
+    bulkImportClasses,
+    deleteClass,
     importDapodikStudents,
-    addSubjectToClass,
     bulkImportClassSubjects,
     removeSubjectFromClass,
     addUser,
@@ -57,11 +63,13 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
   } = useRapor();
 
   const fileRef = useRef(null);
+  const classFileRef = useRef(null);
   const mapelFileRef = useRef(null);
   const accFileRef = useRef(null);
   const [previewImport, setPreviewImport] = useState(null);
   const [replaceMode, setReplaceMode] = useState(true);
   const [newYear, setNewYear] = useState('');
+  const [newClassForm, setNewClassForm] = useState({ nama: '', tingkat: 1, fase: 'A' });
   const [userModal, setUserModal] = useState(false);
   const [userFilter, setUserFilter] = useState('ALL'); // 'ALL' | 'staff' | 'orang_tua'
   const [showCreatePw, setShowCreatePw] = useState(false);
@@ -170,10 +178,30 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
       username: '',
       email: '',
       password: '',
-      classId: data.classes[0]?.id || 'Kelas 1A',
-      subjectKode: data.masterSubjects[0]?.kode || 'PAI',
+      classId: data.classes[0]?.id || '',
+      subjectKode: data.masterSubjects[0]?.kode || '',
     });
     setUserModal(false);
+  };
+
+  const handleCreateClassManual = (e) => {
+    e.preventDefault();
+    if (!newClassForm.nama.trim()) return;
+    if (addClass(newClassForm)) {
+      setNewClassForm({ nama: '', tingkat: 1, fase: 'A' });
+    }
+  };
+
+  const handleImportClasses = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const rows = await importClassesFromXlsx(file);
+      bulkImportClasses(rows, false);
+    } catch (err) {
+      addToast(`Gagal import daftar kelas: ${err?.message || 'File tidak valid'}`, 'error');
+    }
+    e.target.value = '';
   };
 
   const handleDownloadAccountTemplate = async () => {
@@ -426,16 +454,146 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
         </Card>
       )}
 
-      {/* Section 1: Masukkan Data Siswa -> Kelas Otomatis Terbuat */}
+      {/* Section 1: Buat Kelas (Manual / Template) & Masukkan Data Siswa */}
       {activeSection === 'import_siswa' && (
         <div className="space-y-6">
+          {/* Card 1A: Buat Kelas Manual atau Import Template Excel Kelas */}
+          <Card>
+            <CardHeader className="flex-col lg:flex-row lg:items-center">
+              <CardTitle
+                icon={Users}
+                subtitle="Buat daftar kelas secara manual, import via template Excel kelas, atau otomatis terbentuk saat import siswa"
+              >
+                Daftar Kelas / Rombel ({data.classes.length})
+              </CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  icon={Download}
+                  onClick={async () => {
+                    await exportClassTemplateXlsx({ classes: data.classes });
+                    addToast('Template & Ekspor Daftar Kelas (.xlsx) diunduh.', 'success');
+                  }}
+                >
+                  Ekspor / Template Kelas (.xlsx)
+                </Button>
+                <Button
+                  size="xs"
+                  variant="soft"
+                  icon={Upload}
+                  onClick={() => classFileRef.current?.click()}
+                >
+                  Import Kelas Excel
+                </Button>
+                <input
+                  ref={classFileRef}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  onChange={handleImportClasses}
+                  className="hidden"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={handleCreateClassManual}
+                className="p-3.5 rounded-2xl bg-[#F4F8F4] border border-[#DCE5D9] grid grid-cols-1 sm:grid-cols-5 gap-2.5 items-end"
+              >
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Nama Kelas / Rombel *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={newClassForm.nama}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      const m = v.match(/\d+/);
+                      const t = m ? Number(m[0]) : newClassForm.tingkat;
+                      const f = t <= 2 ? 'A' : t <= 4 ? 'B' : 'C';
+                      setNewClassForm({ nama: v, tingkat: t, fase: f });
+                    }}
+                    placeholder="Contoh: Kelas 1A"
+                    className="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Tingkat</label>
+                  <select
+                    value={newClassForm.tingkat}
+                    onChange={(e) => {
+                      const t = Number(e.target.value);
+                      const f = t <= 2 ? 'A' : t <= 4 ? 'B' : 'C';
+                      setNewClassForm((c) => ({ ...c, tingkat: t, fase: f }));
+                    }}
+                    className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((t) => (
+                      <option key={t} value={t}>
+                        Kelas {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Fase</label>
+                  <select
+                    value={newClassForm.fase}
+                    onChange={(e) => setNewClassForm((c) => ({ ...c, fase: e.target.value }))}
+                    className="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-200 rounded-xl"
+                  >
+                    <option value="A">Fase A</option>
+                    <option value="B">Fase B</option>
+                    <option value="C">Fase C</option>
+                  </select>
+                </div>
+                <Button type="submit" size="sm" icon={Plus}>
+                  Tambah Kelas
+                </Button>
+              </form>
+
+              {data.classes.length > 0 ? (
+                <div className="flex flex-wrap gap-2">
+                  {data.classes.map((cls) => {
+                    const cnt = data.students.filter((s) => s.classId === cls.id).length;
+                    return (
+                      <div
+                        key={cls.id}
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#EEF6F0] border border-[#CDE2D3] text-xs font-bold text-forest-800"
+                      >
+                        <span>
+                          {cls.nama} <span className="text-slate-500">(Fase {cls.fase})</span>: <b className="text-primary-700">{cnt} Siswa</b>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteClass(cls.id)}
+                          className="text-slate-400 hover:text-rose-600"
+                          title={`Hapus ${cls.nama}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="p-3.5 rounded-2xl bg-pastel-cream border border-[#EAE1CF] text-xs text-slate-700">
+                  Belum ada kelas pada Tahun Ajaran <b>{data.academicPeriod?.tahunAkademik}</b>. Buat kelas secara manual di atas, impor template kelas, atau langsung impor Excel siswa di bawah agar kelas otomatis terbentuk.
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Card 1B: Import Data Peserta Didik */}
           <Card>
             <CardHeader>
               <CardTitle
                 icon={Upload}
-                subtitle={`Langkah 1 & 2: Masukkan data peserta didik (Excel atau manual). Kelas otomatis terbentuk dari kolom Rombel (${data.students.length} siswa • ${data.classes.length} kelas)`}
+                subtitle={`Masukkan data peserta didik via Excel atau manual (${data.students.length} siswa di ${data.classes.length} kelas)`}
               >
-                Masukkan Data Peserta Didik &amp; Pembentukan Kelas Otomatis
+                Import &amp; Tambah Data Peserta Didik
               </CardTitle>
               <Badge variant="sky">
                 TA {data.academicPeriod?.tahunAkademik} • {data.students.length} Siswa
@@ -448,7 +606,7 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
                     Unggah File Excel Peserta Didik (.xlsx / Dapodik)
                   </p>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Mendukung `.xlsx`, `.xls`, `.csv`. Nama kelas di kolom <b>Rombel</b> otomatis dibuat sebagai rombel aktif pada Tahun Ajaran ini.
+                    Mendukung `.xlsx`, `.xls`, `.csv`. Nama kelas di kolom <b>Rombel</b> otomatis dibuat jika belum ada di daftar kelas.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2 shrink-0">
@@ -475,31 +633,6 @@ export function SuperadminMappingPage({ onNavigate, sectionTab = 'import_siswa' 
                   />
                 </div>
               </div>
-
-              {data.classes.length > 0 ? (
-                <div className="space-y-2">
-                  <p className="text-xs font-extrabold text-navy-800">
-                    Kelas yang Sudah Terbentuk Otomatis ({data.classes.length} Rombel):
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {data.classes.map((cls) => {
-                      const cnt = data.students.filter((s) => s.classId === cls.id).length;
-                      return (
-                        <span
-                          key={cls.id}
-                          className="px-3 py-1.5 rounded-xl bg-[#EEF6F0] border border-[#CDE2D3] text-xs font-bold text-forest-800"
-                        >
-                          {cls.nama}: <b className="text-primary-700">{cnt} Siswa</b>
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4 rounded-2xl bg-pastel-cream border border-[#EAE1CF] text-xs text-slate-700">
-                  Belum ada kelas pada Tahun Ajaran <b>{data.academicPeriod?.tahunAkademik}</b>. Silakan impor Excel siswa di atas atau tambah siswa manual di menu <b>Data Siswa</b> agar kelas langsung terbentuk.
-                </div>
-              )}
 
               <div className="pt-2 border-t border-[#EEF0EC] flex flex-wrap items-center justify-between gap-2">
                 <Button size="sm" variant="outline" icon={Users} onClick={() => onNavigate?.('siswa')}>

@@ -1,13 +1,13 @@
 /**
- * 02_Setup.gs — Perakitan Otomatis Seluruh Sheet Database & Folder Google Drive
- * Cukup jalankan fungsi setupDatabase() satu kali di editor Apps Script.
+ * 02_Setup.gs — Perakitan & Pembaruan Struktur Database Sheets & Folder Google Drive
+ * Menimpa/memperbarui struktur di file & folder yang sama (tidak membuat folder/file ganda).
  */
 
 function onOpen() {
   try {
     SpreadsheetApp.getUi()
       .createMenu('E-Rapor SDIT MI')
-      .addItem('1. Setup Database & Folder Drive', 'runSetupFromMenu')
+      .addItem('1. Setup / Perbarui Database & Drive', 'runSetupFromMenu')
       .addItem('2. Atur API Secret (Opsional)', 'promptApiSecretFromMenu')
       .addToUi();
   } catch (e) {
@@ -18,12 +18,12 @@ function onOpen() {
 function runSetupFromMenu() {
   const res = setupDatabase();
   SpreadsheetApp.getUi().alert(
-    'Setup Database & Google Drive Berhasil!\n\n' +
+    'Setup / Pembaruan Database & Drive Berhasil!\n\n' +
       'Spreadsheet: ' +
       res.spreadsheetName +
-      '\nTab Database Siap: ' +
+      '\nTab Database Disinkronkan: ' +
       res.sheetsReady.length +
-      ' sheet\nFolder Drive: ' +
+      ' sheet (menimpa header di tab yang sama)\nFolder Drive (Tetap Sama / Tidak Ganda): ' +
       (res.driveFolderUrl || '(Siap)')
   );
 }
@@ -55,12 +55,16 @@ function getOrCreateSheet(ss, name) {
   return sheet;
 }
 
-function initHeaderIfEmpty_(ss, sheetName, headers) {
+/**
+ * Membuat sheet jika belum ada, atau memperbarui/menimpa header baris ke-1 secara langsung
+ * tanpa menghapus data maupun membuat tab baru.
+ */
+function syncHeaderInPlace_(ss, sheetName, headers) {
   const sheet = getOrCreateSheet(ss, sheetName);
-  if (sheet.getLastRow() === 0 && headers && headers.length > 0) {
-    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
-    sheet.setFrozenRows(1);
+  if (headers && headers.length > 0) {
     const hdrRange = sheet.getRange(1, 1, 1, headers.length);
+    hdrRange.setValues([headers]);
+    sheet.setFrozenRows(1);
     hdrRange.setFontWeight('bold');
     hdrRange.setBackground('#14261C');
     hdrRange.setFontColor('#FFFFFF');
@@ -69,15 +73,14 @@ function initHeaderIfEmpty_(ss, sheetName, headers) {
 }
 
 /**
- * Jalankan fungsi ini satu kali di Apps Script untuk merakit seluruh:
- * - Tab Database Google Sheets (11 tab terstruktur + 1 tab sistem JSON)
- * - Folder Google Drive (Root + 01_Rapor_PDF, 02_Arsip_ZIP_Penilaian, 03_Asset_Sekolah, 04_Backup_Database)
+ * Jalankan fungsi ini untuk merakit pertama kali ATAU memperbarui struktur database
+ * (menimpa struktur di Spreadsheet & folder Drive yang sama, tanpa menduplikasi file/folder).
  */
 function setupDatabase() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
-  initHeaderIfEmpty_(ss, ERAPOR_CONFIG.SETTINGS_SHEET_NAME, ['KATEGORI', 'KUNCI_PENGATURAN', 'NILAI']);
-  initHeaderIfEmpty_(ss, 'AKUN_PENGGUNA', [
+  syncHeaderInPlace_(ss, ERAPOR_CONFIG.SETTINGS_SHEET_NAME, ['KATEGORI', 'KUNCI_PENGATURAN', 'NILAI']);
+  syncHeaderInPlace_(ss, 'AKUN_PENGGUNA', [
     'ID',
     'ROLE',
     'STATUS',
@@ -88,7 +91,7 @@ function setupDatabase() {
     'KELAS_DITUGASKAN',
     'MAPEL_DITUGASKAN',
   ]);
-  initHeaderIfEmpty_(ss, 'DATA_SISWA', [
+  syncHeaderInPlace_(ss, 'DATA_SISWA', [
     'NO',
     'ROMBEL',
     'STATUS',
@@ -100,7 +103,7 @@ function setupDatabase() {
     'TGL LAHIR',
     'SEKOLAH ASAL',
   ]);
-  initHeaderIfEmpty_(ss, 'GURU_DAN_KELAS', [
+  syncHeaderInPlace_(ss, 'GURU_DAN_KELAS', [
     'JENIS',
     'ROMBEL / MAPEL',
     'NAMA PETUGAS',
@@ -108,7 +111,7 @@ function setupDatabase() {
     'EMAIL',
     'KETERANGAN',
   ]);
-  initHeaderIfEmpty_(ss, 'CAPAIAN_BAB_TP', [
+  syncHeaderInPlace_(ss, 'CAPAIAN_BAB_TP', [
     'ROMBEL',
     'KODE_MAPEL',
     'MAPEL',
@@ -116,8 +119,8 @@ function setupDatabase() {
     'CAPAIAN_BAB',
     'DAFTAR_TP',
   ]);
-  initHeaderIfEmpty_(ss, 'REKAP_NILAI', ['ROMBEL', 'NO', 'NIS', 'NAMA SISWA']);
-  initHeaderIfEmpty_(ss, 'REKAP_ABSENSI', [
+  syncHeaderInPlace_(ss, 'REKAP_NILAI', ['ROMBEL', 'NO', 'NIS', 'NAMA SISWA']);
+  syncHeaderInPlace_(ss, 'REKAP_ABSENSI', [
     'ROMBEL',
     'NO',
     'NAMA SISWA',
@@ -125,14 +128,14 @@ function setupDatabase() {
     'IZIN (I)',
     'ALPHA (A)',
   ]);
-  initHeaderIfEmpty_(ss, 'REKAP_EKSKUL_PROFIL', [
+  syncHeaderInPlace_(ss, 'REKAP_EKSKUL_PROFIL', [
     'ROMBEL',
     'NO',
     'NAMA SISWA',
     'EKSTRAKURIKULER',
     'PROFIL_LULUSAN',
   ]);
-  initHeaderIfEmpty_(ss, 'REKAP_ANABUT', [
+  syncHeaderInPlace_(ss, 'REKAP_ANABUT', [
     'KEY SESI',
     'KELAS',
     'MAPEL',
@@ -141,7 +144,7 @@ function setupDatabase() {
     'TP TERPETA',
     'SKALA MIN-MAX',
   ]);
-  initHeaderIfEmpty_(ss, 'ARSIP_VERIFIKASI_RAPOR', [
+  syncHeaderInPlace_(ss, 'ARSIP_VERIFIKASI_RAPOR', [
     'SISWA_ID',
     'NAMA_SISWA',
     'ROMBEL',
@@ -152,7 +155,7 @@ function setupDatabase() {
     'TGL_ACC_KEPSEK',
     'TOKEN_VERIFIKASI',
   ]);
-  initHeaderIfEmpty_(ss, ERAPOR_CONFIG.LOG_SHEET_NAME, [
+  syncHeaderInPlace_(ss, ERAPOR_CONFIG.LOG_SHEET_NAME, [
     'WAKTU_SYNC',
     'AKSI',
     'JUMLAH_SISWA',
@@ -160,16 +163,15 @@ function setupDatabase() {
     'STATUS',
   ]);
 
-  const dbSheet = initHeaderIfEmpty_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
+  const dbSheet = syncHeaderInPlace_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
   try {
     if (ss.getSheets().length > 1 && !dbSheet.isSheetHidden()) {
       dbSheet.hideSheet();
     }
   } catch (e) {
-    // Biarkan tetap terlihat jika tidak bisa disembunyikan
+    // Abaikan jika tidak bisa disembunyikan
   }
 
-  // Hapus sheet bawaan kosong "Sheet1" jika sudah ada tab lain
   try {
     const defaultSheet = ss.getSheetByName('Sheet1');
     if (defaultSheet && defaultSheet.getLastRow() === 0 && ss.getSheets().length > 1) {
@@ -193,7 +195,7 @@ function setupDatabase() {
     // Abaikan jika izin Drive belum disetujui
   }
 
-  appendSyncLog_(ss, 'setupDatabase', 0, 0, 'Database Sheets & Folder Drive Siap');
+  appendSyncLog_(ss, 'setupDatabase', 0, 0, 'Struktur Sheets & Folder Drive Diperbarui (In-Place)');
 
   return {
     ok: true,
@@ -228,13 +230,19 @@ function ensureDatabaseInitialized_(ss) {
 
 function appendSyncLog_(ss, aksi, jumlahSiswa, jumlahAkun, statusText) {
   try {
-    const logSheet = initHeaderIfEmpty_(ss, ERAPOR_CONFIG.LOG_SHEET_NAME, [
+    const logSheet = syncHeaderInPlace_(ss, ERAPOR_CONFIG.LOG_SHEET_NAME, [
       'WAKTU_SYNC',
       'AKSI',
       'JUMLAH_SISWA',
       'JUMLAH_AKUN',
       'STATUS',
     ]);
+    // Pertahankan maksimal 200 log terbaru agar spreadsheet tetap ringan
+    const maxLogs = 200;
+    const lastRow = logSheet.getLastRow();
+    if (lastRow > maxLogs + 1) {
+      logSheet.deleteRows(2, lastRow - (maxLogs + 1));
+    }
     logSheet.appendRow([
       new Date().toISOString(),
       safeSheetCell(aksi),

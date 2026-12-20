@@ -15,7 +15,7 @@ export function RoleSwitcherModal({ open, onClose }) {
     exitBypass,
   } = useRapor();
 
-  const [selectedParentClass, setSelectedParentClass] = useState(data.classes[0]?.id || 'Kelas 1A');
+  const [selectedParentClass, setSelectedParentClass] = useState(data.classes[0]?.id || '');
   const [parentQuery, setParentQuery] = useState('');
 
   const superadmins = data.users.filter((u) => u.role === 'superadmin');

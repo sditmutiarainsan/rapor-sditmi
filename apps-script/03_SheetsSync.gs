@@ -26,7 +26,7 @@ function readFullJsonDb_(ss) {
 
 function writeFullJsonDb_(ss, payload) {
   const jsonStr = JSON.stringify(payload);
-  const dbSheet = initHeaderIfEmpty_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
+  const dbSheet = syncHeaderInPlace_(ss, ERAPOR_CONFIG.DB_SHEET_NAME, ['JSON_CHUNK', 'METADATA_SYNC']);
   if (dbSheet.getLastRow() > 1) {
     dbSheet.getRange(2, 1, dbSheet.getLastRow() - 1, 2).clearContent();
   }

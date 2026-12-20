@@ -87,7 +87,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
     nis: '',
     nisn: '',
     jk: 'L',
-    classId: data.classes[0]?.id || 'Kelas 1A',
+    classId: data.classes[0]?.id || '',
     sekolahAsal: '',
   });
 
@@ -131,7 +131,7 @@ export function PromotionArchivePanel({ view = 'all' }) {
       nis: '',
       nisn: '',
       jk: 'L',
-      classId: data.classes[0]?.id || 'Kelas 1A',
+      classId: data.classes[0]?.id || '',
       sekolahAsal: '',
     });
     addToast('Siswa pindahan ditambahkan ke daftar pengesahan tahun baru.', 'info');
